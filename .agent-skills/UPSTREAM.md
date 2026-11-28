@@ -28,3 +28,8 @@ Additional full specialist mirrors for camera, wildlife AI and mobile optimizati
 - `skills/disciplines/performance-optimization/SKILL.md`
 - `skills/godot/godot-physics/SKILL.md`
 - `skills/godot/godot-3d-essentials/SKILL.md`
+
+Additional architecture/testing mirrors:
+- `skills/godot/godot-nodes-scenes/SKILL.md`
+- `skills/godot/godot-resources/SKILL.md`
+- `skills/godot/godot-gdscript-headless-testing/SKILL.md`
