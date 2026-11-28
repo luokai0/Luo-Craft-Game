@@ -78,6 +78,8 @@ var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
 
 func _ready() -> void:
+	if OS.has_feature("android"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	rng.seed = WORLD_SEED
 	terrain_noise.seed = WORLD_SEED
 	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
@@ -618,10 +620,84 @@ func _update_world_ambience(delta: float) -> void:
 	if is_instance_valid(torch_light) and torch_light.visible:
 		torch_light.light_energy = 1.75 + sin(wind_clock * 7.5) * 0.12
 
+func _create_player_visual() -> void:
+	# A readable, low-poly frontier scout silhouette built from native meshes (no paid assets).
+	var skin := _material(Color(0.72, 0.48, 0.32), 0.82)
+	var tunic := _material(Color(0.20, 0.29, 0.22), 0.92)
+	var tunic_light := _material(Color(0.34, 0.43, 0.30), 0.88)
+	var trousers := _material(Color(0.18, 0.22, 0.20), 0.95)
+	var leather := _material(Color(0.25, 0.15, 0.09), 0.9)
+	var metal := _material(Color(0.48, 0.48, 0.40), 0.42)
+	var hair := _material(Color(0.12, 0.095, 0.07), 0.95)
+	var eye := _material(Color(0.075, 0.055, 0.04), 0.38)
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.31
+	torso.height = 0.94
+	_add_player_part("FieldTunic", torso, tunic, Vector3(0.0, 1.12, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.9))
+	var chest := BoxMesh.new()
+	chest.size = Vector3(0.48, 0.20, 0.12)
+	_add_player_part("ChestWrap", chest, tunic_light, Vector3(0.0, 1.35, -0.265), Vector3(0.0, 0.0, -8.0), Vector3.ONE)
+	var belt := CylinderMesh.new()
+	belt.top_radius = 0.29
+	belt.bottom_radius = 0.29
+	belt.height = 0.11
+	_add_player_part("UtilityBelt", belt, leather, Vector3(0.0, 0.82, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.9))
+	var buckle := BoxMesh.new()
+	buckle.size = Vector3(0.13, 0.12, 0.035)
+	_add_player_part("BeltBuckle", buckle, metal, Vector3(0.0, 0.82, -0.29), Vector3.ZERO, Vector3.ONE)
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.235
+	head_mesh.height = 0.47
+	_add_player_part("Head", head_mesh, skin, Vector3(0.0, 1.83, 0.0), Vector3.ZERO, Vector3(0.94, 1.08, 0.92))
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.245
+	hair_mesh.height = 0.30
+	_add_player_part("Hair", hair_mesh, hair, Vector3(0.0, 1.99, 0.015), Vector3.ZERO, Vector3(1.0, 0.62, 1.0))
+	for side in [-1.0, 1.0]:
+		var eye_mesh := SphereMesh.new()
+		eye_mesh.radius = 0.027
+		eye_mesh.height = 0.045
+		_add_player_part("Eye", eye_mesh, eye, Vector3(side * 0.082, 1.85, -0.207), Vector3.ZERO, Vector3(1.0, 1.0, 0.5))
+		var arm := CapsuleMesh.new()
+		arm.radius = 0.115
+		arm.height = 0.66
+		_add_player_part("Sleeve", arm, tunic, Vector3(side * 0.39, 1.13, -0.005), Vector3(0.0, 0.0, side * -9.0), Vector3.ONE)
+		var hand := SphereMesh.new()
+		hand.radius = 0.105
+		hand.height = 0.20
+		_add_player_part("Glove", hand, leather, Vector3(side * 0.43, 0.79, -0.01), Vector3.ZERO, Vector3.ONE)
+		var leg := CapsuleMesh.new()
+		leg.radius = 0.145
+		leg.height = 0.73
+		_add_player_part("Trousers", leg, trousers, Vector3(side * 0.17, 0.43, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.92))
+		var boot := BoxMesh.new()
+		boot.size = Vector3(0.24, 0.18, 0.36)
+		_add_player_part("Boot", boot, leather, Vector3(side * 0.17, 0.105, -0.055), Vector3.ZERO, Vector3.ONE)
+	var pack := BoxMesh.new()
+	pack.size = Vector3(0.42, 0.48, 0.24)
+	_add_player_part("TrailPack", pack, leather, Vector3(0.0, 1.18, 0.30), Vector3.ZERO, Vector3.ONE)
+	var pack_roll := SphereMesh.new()
+	pack_roll.radius = 0.17
+	pack_roll.height = 0.36
+	_add_player_part("Bedroll", pack_roll, tunic_light, Vector3(0.0, 1.48, 0.36), Vector3(90.0, 0.0, 0.0), Vector3(1.0, 0.65, 0.65))
+	var shoulder_strap := BoxMesh.new()
+	shoulder_strap.size = Vector3(0.075, 0.70, 0.045)
+	_add_player_part("PackStrap", shoulder_strap, leather, Vector3(0.0, 1.18, -0.20), Vector3(0.0, 0.0, -14.0), Vector3.ONE)
+
+func _add_player_part(part_name: String, mesh: Mesh, material: Material, part_position: Vector3, part_rotation: Vector3, part_scale: Vector3) -> void:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = part_position
+	part.rotation_degrees = part_rotation
+	part.scale = part_scale
+	player.add_child(part)
+
 func _create_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 1.2, 0.0)
+	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 0.05, 0.0)
 	player.collision_layer = 2
 	player.collision_mask = 1
 	var collision: CollisionShape3D = CollisionShape3D.new()
@@ -631,22 +707,8 @@ func _create_player() -> void:
 	collision.shape = capsule
 	collision.position.y = 0.9
 	player.add_child(collision)
-	var body_visual: MeshInstance3D = MeshInstance3D.new()
-	var body_mesh: CapsuleMesh = CapsuleMesh.new()
-	body_mesh.radius = 0.34
-	body_mesh.height = 1.72
-	body_visual.mesh = body_mesh
-	body_visual.material_override = _material(Color(0.78, 0.58, 0.36), 0.82)
-	body_visual.position.y = 0.9
-	player.add_child(body_visual)
-	var head: MeshInstance3D = MeshInstance3D.new()
-	var head_mesh: SphereMesh = SphereMesh.new()
-	head_mesh.radius = 0.25
-	head_mesh.height = 0.5
-	head.mesh = head_mesh
-	head.material_override = _material(Color(0.85, 0.70, 0.54), 0.8)
-	head.position = Vector3(0.0, 1.82, 0.0)
-	player.add_child(head)
+	_create_player_visual()
+
 	torch_light = OmniLight3D.new()
 	torch_light.name = "TorchLight"
 	torch_light.light_color = Color(1.0, 0.62, 0.28)
@@ -668,12 +730,12 @@ func _create_player() -> void:
 	var camera_probe: SphereShape3D = SphereShape3D.new()
 	camera_probe.radius = 0.24
 	camera_arm.shape = camera_probe
-	camera_arm.rotation_degrees.x = 12.0
+	camera_arm.rotation_degrees.x = 8.0
 	camera_pivot.add_child(camera_arm)
 	camera = Camera3D.new()
 	camera.name = "ThirdPersonCamera"
 	camera.position = Vector3.ZERO
-	camera.rotation_degrees.x = -24.0
+	camera.rotation_degrees.x = 10.0
 	camera.current = true
 	camera.fov = 72.0
 	camera_arm.add_child(camera)
@@ -758,16 +820,17 @@ func _create_hud() -> void:
 	joystick_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.78, 0.78, 0.61, 0.72), 26))
 	joystick_base.add_child(joystick_knob)
 
-	_add_hud_button("ACTION", Vector2(-174.0, -86.0), Callable(self, "_interact"))
-	_add_hud_button("JUMP", Vector2(-174.0, -146.0), Callable(self, "_jump"))
-	_add_hud_button("CRAFT", Vector2(-174.0, -206.0), Callable(self, "_craft_axe"))
-	_add_hud_button("BUILD FIRE", Vector2(-174.0, -266.0), Callable(self, "_build_campfire"))
-	_add_hud_button("BAG", Vector2(-174.0, -326.0), Callable(self, "_toggle_inventory"))
-	_add_hud_button("EAT BERRIES", Vector2(-174.0, -386.0), Callable(self, "_eat_berries"))
-	_add_hud_button("BUILD SHELTER", Vector2(-174.0, -446.0), Callable(self, "_build_shelter"))
-	_add_toggle_hud_button("SPRINT", Vector2(-174.0, -506.0), Callable(self, "_set_sprinting"))
-	_add_hud_button("BUILD BENCH", Vector2(-174.0, -566.0), Callable(self, "_build_workbench"))
-	torch_button = _add_toggle_hud_button("TORCH", Vector2(-174.0, -626.0), Callable(self, "_set_torch_enabled"))
+	# Compact two-column touch cluster: all actions remain visible in 720p landscape.
+	_add_hud_button("ACTION", Vector2(-164.0, -54.0), Callable(self, "_interact"))
+	_add_hud_button("JUMP", Vector2(-164.0, -106.0), Callable(self, "_jump"))
+	_add_toggle_hud_button("SPRINT", Vector2(-164.0, -158.0), Callable(self, "_set_sprinting"))
+	_add_hud_button("BAG", Vector2(-164.0, -210.0), Callable(self, "_toggle_inventory"))
+	torch_button = _add_toggle_hud_button("TORCH", Vector2(-164.0, -262.0), Callable(self, "_set_torch_enabled"))
+	_add_hud_button("CRAFT", Vector2(-324.0, -54.0), Callable(self, "_craft_axe"))
+	_add_hud_button("BUILD FIRE", Vector2(-324.0, -106.0), Callable(self, "_build_campfire"))
+	_add_hud_button("BUILD SHELTER", Vector2(-324.0, -158.0), Callable(self, "_build_shelter"))
+	_add_hud_button("EAT BERRIES", Vector2(-324.0, -210.0), Callable(self, "_eat_berries"))
+	_add_hud_button("BUILD BENCH", Vector2(-324.0, -262.0), Callable(self, "_build_workbench"))
 
 	inventory_panel = PanelContainer.new()
 	inventory_panel.name = "InventoryPanel"
@@ -841,8 +904,8 @@ func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: C
 	button.text = text_value
 	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	button.position = bottom_right_offset
-	button.size = Vector2(154.0, 50.0)
-	button.custom_minimum_size = Vector2(154.0, 50.0)
+	button.size = Vector2(148.0, 44.0)
+	button.custom_minimum_size = Vector2(148.0, 44.0)
 	button.add_theme_font_size_override("font_size", 15)
 	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.76))
 	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.91), 12))

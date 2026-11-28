@@ -21,6 +21,14 @@ func _run() -> void:
 		failures.append("terrain was not created")
 	if game.get_node_or_null("World/Player") == null:
 		failures.append("player was not created")
+	var configured_orientation: int = int(ProjectSettings.get_setting("display/window/handheld/orientation", 1))
+	if configured_orientation != DisplayServer.SCREEN_LANDSCAPE:
+		failures.append("Android project orientation is not landscape")
+	var player: Node3D = game.get_node("World/Player") as Node3D
+	if absf(player.position.y - game.call("_height_at", player.position.x, player.position.z) - 0.05) > 0.02:
+		failures.append("player spawn is not grounded at the terrain surface")
+	if player.get_node_or_null("FieldTunic") == null or player.get_node_or_null("TrailPack") == null:
+		failures.append("player visual is still missing the scout model")
 	if game.get_tree().get_nodes_in_group("harvestable").size() < 60:
 		failures.append("resource population is unexpectedly small")
 	if game.get_tree().get_nodes_in_group("wildlife").size() < 4:

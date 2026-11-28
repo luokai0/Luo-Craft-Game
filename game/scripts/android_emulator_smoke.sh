@@ -38,6 +38,8 @@ sleep 5
 adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
 adb shell dumpsys package com.luoscreations.luocraftgame > game/build/android-package-dump.txt || true
 adb shell dumpsys activity activities > game/build/android-activities.txt || true
+adb shell screencap -p /sdcard/luo-craft-emulator.png
+adb pull /sdcard/luo-craft-emulator.png game/build/android-emulator-screenshot.png
 
 if [ "$launched" -ne 1 ]; then
   grep -Ei -C 8 "Godot|AndroidRuntime|FATAL|Exception|error|failed|libgodot|dlopen|OpenGL|Vulkan" game/build/android-emulator-logcat.txt || cat game/build/android-emulator-logcat.txt
