@@ -37,9 +37,18 @@ func _run() -> void:
 		failures.append("resource population is unexpectedly small")
 	if game.get_tree().get_nodes_in_group("wildlife").size() < 4:
 		failures.append("valley wildlife population is missing")
+	if game.get("wildlife_agents").size() < 4:
+		failures.append("wildlife animation agents are missing")
+	else:
+		var first_deer: Dictionary = game.get("wildlife_agents")[0]
+		if (first_deer.get("leg_pivots", []) as Array).size() != 4:
+			failures.append("deer locomotion rig is incomplete")
 	var ground_details: MultiMeshInstance3D = game.get_node("World/GroundDetails") as MultiMeshInstance3D
 	if ground_details.multimesh.instance_count < 400:
 		failures.append("instanced ground detail population is missing")
+	var wildflowers: MultiMeshInstance3D = game.get_node("World/WildflowerDrifts") as MultiMeshInstance3D
+	if wildflowers == null or wildflowers.multimesh.instance_count < 150:
+		failures.append("wildflower ground-cover family is missing")
 	if game.get_node_or_null("World/MosslightRiver") == null:
 		failures.append("river mesh is missing")
 	if game.get_node_or_null("HUDLayer/MobileHUD") == null:

@@ -1,0 +1,49 @@
+{
+  "project": "AETHERWILD: The Living Frontier",
+  "biome": "Mosslight Valley",
+  "art_direction": "Stylized high-fidelity realism; layered organic silhouettes, cool forest greens, warm amber highlights, readable at mobile camera distance.",
+  "asset_policy": "Procedural native Godot meshes and materials; no third-party runtime art assets in this pass.",
+  "assets": [
+    {
+      "id": "player_scout",
+      "type": "procedural_3d_character",
+      "source": "game/scripts/game.gd::_create_player_visual",
+      "license": "Original procedural work authored for Luo Craft Game",
+      "status": "prototype_visual",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "mosslight_deer",
+      "type": "procedural_3d_creature",
+      "source": "game/scripts/game.gd::_create_deer",
+      "license": "Original procedural work authored for Luo Craft Game",
+      "status": "prototype_visual",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "broadleaf_canopy",
+      "type": "procedural_3d_environment_family",
+      "source": "game/scripts/game.gd::_create_tree",
+      "license": "Original procedural work authored for Luo Craft Game",
+      "status": "prototype_visual",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "wildflower_drifts",
+      "type": "procedural_multimesh_ground_cover",
+      "source": "game/scripts/game.gd::_scatter_wildflowers",
+      "license": "Original procedural work authored for Luo Craft Game",
+      "status": "prototype_visual",
+      "technical_checks_passed": true
+    },
+    {
+      "id": "terrain_and_river",
+      "type": "procedural_environment",
+      "source": "game/scripts/game.gd::_create_terrain and _create_river",
+      "license": "Original procedural work authored for Luo Craft Game",
+      "status": "prototype_visual",
+      "technical_checks_passed": true
+    }
+  ],
+  "release_note": "Technical checks passing does not constitute final visual approval; inspect in-engine at target Android resolution."
+}

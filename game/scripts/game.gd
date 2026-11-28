@@ -25,6 +25,7 @@ var sun: DirectionalLight3D
 var world_environment_resource: Environment
 var sky_material: ProceduralSkyMaterial
 var grass_detail_instances: MultiMeshInstance3D
+var wildflower_instances: MultiMeshInstance3D
 var world_root: Node3D
 var ui_layer: CanvasLayer
 var hud: Control
@@ -93,6 +94,7 @@ func _ready() -> void:
 	_create_river()
 	_scatter_resources()
 	_scatter_ground_details()
+	_scatter_wildflowers()
 	_scatter_wildlife()
 	_create_player()
 	_create_hud()
@@ -353,6 +355,33 @@ func _scatter_ground_details() -> void:
 	grass_detail_instances.material_override = plant_material
 	world_root.add_child(grass_detail_instances)
 
+
+func _scatter_wildflowers() -> void:
+	var multi: MultiMesh = MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	var bloom: SphereMesh = SphereMesh.new()
+	bloom.radius = 0.095
+	bloom.height = 0.13
+	bloom.radial_segments = 6
+	bloom.rings = 3
+	multi.mesh = bloom
+	multi.instance_count = 180
+	for i in range(multi.instance_count):
+		var point: Vector2 = _random_world_point(9.0, 76.0)
+		var scale_value: float = rng.randf_range(0.65, 1.25)
+		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.22 * scale_value, point.y)))
+		var palette: Array[Color] = [Color(0.91, 0.78, 0.48), Color(0.78, 0.73, 0.88), Color(0.91, 0.88, 0.72), Color(0.76, 0.42, 0.38)]
+		multi.set_instance_color(i, palette[rng.randi_range(0, palette.size() - 1)])
+	var bloom_material: StandardMaterial3D = _material(Color.WHITE, 0.72)
+	bloom_material.vertex_color_use_as_albedo = true
+	wildflower_instances = MultiMeshInstance3D.new()
+	wildflower_instances.name = "WildflowerDrifts"
+	wildflower_instances.multimesh = multi
+	wildflower_instances.material_override = bloom_material
+	world_root.add_child(wildflower_instances)
+
 func _scatter_resources() -> void:
 	var id_counter: int = 0
 	for i in range(34):
@@ -404,24 +433,39 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	trunk.material_override = trunk_material
 	trunk.position.y = 1.5
 	body.add_child(trunk)
-	var crown: MeshInstance3D = MeshInstance3D.new()
-	var crown_mesh: SphereMesh = SphereMesh.new()
-	crown_mesh.radius = 1.35
-	crown_mesh.height = 2.5
-	crown.mesh = crown_mesh
-	crown.material_override = leaf_material
-	crown.position.y = 3.45
-	crown.scale = Vector3(0.88, 1.0, 0.88)
-	body.add_child(crown)
+	# A coherent broadleaf canopy family: overlapping clumps create a layered silhouette.
+	var canopy_materials: Array[StandardMaterial3D] = [
+		_material(Color(0.12, 0.27, 0.17), 0.94),
+		_material(Color(0.18, 0.34, 0.20), 0.92),
+		_material(Color(0.24, 0.39, 0.22), 0.90)
+	]
+	var canopy_scale: float = rng.randf_range(0.82, 1.22)
+	for cluster_index in range(5):
+		var crown: MeshInstance3D = MeshInstance3D.new()
+		crown.name = "CanopyCluster_%02d" % cluster_index
+		var crown_mesh: SphereMesh = SphereMesh.new()
+		crown_mesh.radius = rng.randf_range(0.82, 1.12)
+		crown_mesh.height = rng.randf_range(1.55, 2.15)
+		crown_mesh.radial_segments = 9
+		crown_mesh.rings = 5
+		crown.mesh = crown_mesh
+		crown.material_override = canopy_materials[rng.randi_range(0, canopy_materials.size() - 1)]
+		var angle: float = TAU * float(cluster_index) / 5.0
+		crown.position = Vector3(cos(angle) * 0.62, 3.30 + rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
+		crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
+		body.add_child(crown)
+		tree_crowns.append(crown)
 	var crown_top: MeshInstance3D = MeshInstance3D.new()
+	crown_top.name = "CanopyHeart"
 	var top_mesh: SphereMesh = SphereMesh.new()
-	top_mesh.radius = 0.92
-	top_mesh.height = 1.8
+	top_mesh.radius = 0.96 * canopy_scale
+	top_mesh.height = 1.9 * canopy_scale
+	top_mesh.radial_segments = 9
+	top_mesh.rings = 5
 	crown_top.mesh = top_mesh
-	crown_top.material_override = leaf_material
-	crown_top.position = Vector3(0.25, 4.15, 0.0)
+	crown_top.material_override = canopy_materials[1]
+	crown_top.position = Vector3(0.0, 4.18 * canopy_scale, 0.0)
 	body.add_child(crown_top)
-	tree_crowns.append(crown)
 	tree_crowns.append(crown_top)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
@@ -535,8 +579,13 @@ func _create_deer(x: float, z: float, deer_index: int) -> void:
 	muzzle.material_override = deer_dark_material
 	muzzle.position = Vector3(0.0, 1.72, -0.98)
 	deer.add_child(muzzle)
+	var leg_pivots: Array[Node3D] = []
 	for leg_x in [-0.22, 0.22]:
 		for leg_z in [-0.40, 0.42]:
+			var pivot: Node3D = Node3D.new()
+			pivot.name = "LegPivot_%d_%d" % [int(leg_x * 10.0), int(leg_z * 10.0)]
+			pivot.position = Vector3(leg_x, 0.76, leg_z)
+			deer.add_child(pivot)
 			var leg: MeshInstance3D = MeshInstance3D.new()
 			var leg_mesh: CylinderMesh = CylinderMesh.new()
 			leg_mesh.top_radius = 0.065
@@ -544,8 +593,34 @@ func _create_deer(x: float, z: float, deer_index: int) -> void:
 			leg_mesh.height = 0.68
 			leg.mesh = leg_mesh
 			leg.material_override = deer_dark_material
-			leg.position = Vector3(leg_x, 0.42, leg_z)
-			deer.add_child(leg)
+			leg.position.y = -0.34
+			pivot.add_child(leg)
+			var hoof: MeshInstance3D = MeshInstance3D.new()
+			var hoof_mesh: BoxMesh = BoxMesh.new()
+			hoof_mesh.size = Vector3(0.12, 0.10, 0.16)
+			hoof.mesh = hoof_mesh
+			hoof.material_override = deer_dark_material
+			hoof.position = Vector3(0.0, -0.67, -0.025)
+			pivot.add_child(hoof)
+			leg_pivots.append(pivot)
+	var tail: MeshInstance3D = MeshInstance3D.new()
+	var tail_mesh: SphereMesh = SphereMesh.new()
+	tail_mesh.radius = 0.13
+	tail_mesh.height = 0.30
+	tail.mesh = tail_mesh
+	tail.material_override = deer_light_material
+	tail.position = Vector3(0.0, 1.22, 0.66)
+	tail.rotation_degrees.x = 28.0
+	deer.add_child(tail)
+	for eye_side in [-1.0, 1.0]:
+		var eye_node: MeshInstance3D = MeshInstance3D.new()
+		var eye_mesh: SphereMesh = SphereMesh.new()
+		eye_mesh.radius = 0.035
+		eye_mesh.height = 0.05
+		eye_node.mesh = eye_mesh
+		eye_node.material_override = deer_dark_material
+		eye_node.position = Vector3(eye_side * 0.20, 1.88, -0.90)
+		deer.add_child(eye_node)
 	var ear: MeshInstance3D = MeshInstance3D.new()
 	var ear_mesh: SphereMesh = SphereMesh.new()
 	ear_mesh.radius = 0.10
@@ -560,7 +635,11 @@ func _create_deer(x: float, z: float, deer_index: int) -> void:
 		"node": deer,
 		"direction": Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized(),
 		"turn_timer": rng.randf_range(1.5, 4.0),
-		"state": "wander"
+		"state": "wander",
+		"leg_pivots": leg_pivots,
+		"body": body,
+		"tail": tail,
+		"gait_phase": rng.randf_range(0.0, TAU)
 	})
 
 func _update_wildlife(delta: float) -> void:
@@ -602,6 +681,21 @@ func _update_wildlife(delta: float) -> void:
 		deer.position.y = _height_at(deer.position.x, deer.position.z)
 		if direction.length_squared() > 0.01:
 			deer.rotation.y = lerp_angle(deer.rotation.y, atan2(-direction.x, -direction.z), delta * 4.0)
+		var gait_phase: float = float(agent.get("gait_phase", 0.0)) + delta * (speed * 2.8)
+		var gait_amount: float = 0.68 if state == "flee" else 0.34
+		var legs: Array = agent.get("leg_pivots", [])
+		for leg_index in range(legs.size()):
+			var leg_pivot: Node3D = legs[leg_index] as Node3D
+			if is_instance_valid(leg_pivot):
+				var phase_offset: float = 0.0 if leg_index == 0 or leg_index == 3 else PI
+				leg_pivot.rotation.x = sin(gait_phase + phase_offset) * gait_amount
+		var body_visual: MeshInstance3D = agent.get("body") as MeshInstance3D
+		if is_instance_valid(body_visual):
+			body_visual.position.y = 1.05 + absf(sin(gait_phase * 2.0)) * 0.035
+		var tail_visual: MeshInstance3D = agent.get("tail") as MeshInstance3D
+		if is_instance_valid(tail_visual):
+			tail_visual.rotation.z = sin(gait_phase * 0.7) * 0.12
+		agent["gait_phase"] = gait_phase
 		agent["direction"] = direction
 		agent["turn_timer"] = turn_timer
 		agent["state"] = state
