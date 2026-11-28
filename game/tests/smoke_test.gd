@@ -27,7 +27,7 @@ func _run() -> void:
 	var spawned_player: Node3D = game.get_node("World/Player") as Node3D
 	if absf(spawned_player.position.y - game.call("_height_at", spawned_player.position.x, spawned_player.position.z)) > 0.15:
 		failures.append("player spawn is not grounded at the terrain surface")
-	if spawned_player.get_node_or_null("FieldTunic") == null or spawned_player.get_node_or_null("TrailPack") == null:
+	if spawned_player.get_node_or_null("ScoutVisual/FieldTunic") == null or spawned_player.get_node_or_null("ScoutVisual/TrailPack") == null:
 		failures.append("player visual is still missing the scout model")
 	if spawned_player.get_node_or_null("ScoutVisual") == null:
 		failures.append("player visual root is missing")
