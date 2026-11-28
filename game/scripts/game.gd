@@ -17,6 +17,9 @@ var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: SpringArm3D
 var camera: Camera3D
+var player_visual_root: Node3D
+var player_arm_pivots: Array[Node3D] = []
+var player_leg_pivots: Array[Node3D] = []
 var interaction_ray: RayCast3D
 var sun: DirectionalLight3D
 var world_environment_resource: Environment
@@ -106,6 +109,7 @@ func _process(delta: float) -> void:
 	_update_resource_regrowth(delta)
 	_update_wildlife(delta)
 	_update_world_ambience(delta)
+	_update_player_animation(delta)
 	if message_seconds > 0.0:
 		message_seconds -= delta
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
@@ -221,18 +225,18 @@ func _create_world_environment() -> void:
 	world_environment_resource.background_mode = Environment.BG_SKY
 	var sky: Sky = Sky.new()
 	sky_material = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.10, 0.23, 0.34)
-	sky_material.sky_horizon_color = Color(0.68, 0.76, 0.75)
+	sky_material.sky_top_color = Color(0.055, 0.14, 0.23)
+	sky_material.sky_horizon_color = Color(0.72, 0.73, 0.64)
 	sky_material.ground_bottom_color = Color(0.08, 0.11, 0.10)
 	sky_material.ground_horizon_color = Color(0.38, 0.45, 0.39)
 	sky.sky_material = sky_material
 	world_environment_resource.sky = sky
 	world_environment_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	world_environment_resource.ambient_light_energy = 0.72
+	world_environment_resource.ambient_light_energy = 0.82
 	world_environment_resource.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world_environment_resource.fog_enabled = true
 	world_environment_resource.fog_light_color = Color(0.52, 0.65, 0.62)
-	world_environment_resource.fog_density = 0.0018
+	world_environment_resource.fog_density = 0.00125
 	var world_environment: WorldEnvironment = WorldEnvironment.new()
 	world_environment.environment = world_environment_resource
 	add_child(world_environment)
@@ -241,7 +245,7 @@ func _create_world_environment() -> void:
 	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 75.0
+	sun.directional_shadow_max_distance = 58.0
 	add_child(sun)
 
 func _height_at(x: float, z: float) -> float:
@@ -622,6 +626,9 @@ func _update_world_ambience(delta: float) -> void:
 
 func _create_player_visual() -> void:
 	# A readable, low-poly frontier scout silhouette built from native meshes (no paid assets).
+	player_visual_root = Node3D.new()
+	player_visual_root.name = "ScoutVisual"
+	player.add_child(player_visual_root)
 	var skin := _material(Color(0.72, 0.48, 0.32), 0.82)
 	var tunic := _material(Color(0.20, 0.29, 0.22), 0.92)
 	var tunic_light := _material(Color(0.34, 0.43, 0.30), 0.88)
@@ -661,18 +668,20 @@ func _create_player_visual() -> void:
 		var arm := CapsuleMesh.new()
 		arm.radius = 0.115
 		arm.height = 0.66
-		_add_player_part("Sleeve", arm, tunic, Vector3(side * 0.39, 1.13, -0.005), Vector3(0.0, 0.0, side * -9.0), Vector3.ONE)
+		var arm_pivot: Node3D = _add_player_limb("ArmPivot", "Sleeve", arm, tunic, Vector3(side * 0.39, 1.43, -0.005), Vector3(0.0, -0.33, 0.0), Vector3.ONE)
+		player_arm_pivots.append(arm_pivot)
 		var hand := SphereMesh.new()
 		hand.radius = 0.105
 		hand.height = 0.20
-		_add_player_part("Glove", hand, leather, Vector3(side * 0.43, 0.79, -0.01), Vector3.ZERO, Vector3.ONE)
+		_add_player_limb("HandPivot", "Glove", hand, leather, Vector3(side * 0.39, 1.43, -0.005), Vector3(0.0, -0.69, -0.01), Vector3.ONE)
 		var leg := CapsuleMesh.new()
 		leg.radius = 0.145
 		leg.height = 0.73
-		_add_player_part("Trousers", leg, trousers, Vector3(side * 0.17, 0.43, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.92))
+		var leg_pivot: Node3D = _add_player_limb("LegPivot", "Trousers", leg, trousers, Vector3(side * 0.17, 0.78, 0.0), Vector3(0.0, -0.36, 0.0), Vector3(1.0, 1.0, 0.92))
+		player_leg_pivots.append(leg_pivot)
 		var boot := BoxMesh.new()
 		boot.size = Vector3(0.24, 0.18, 0.36)
-		_add_player_part("Boot", boot, leather, Vector3(side * 0.17, 0.105, -0.055), Vector3.ZERO, Vector3.ONE)
+		_add_player_limb("BootPivot", "Boot", boot, leather, Vector3(side * 0.17, 0.78, 0.0), Vector3(0.0, -0.68, -0.055), Vector3.ONE)
 	var pack := BoxMesh.new()
 	pack.size = Vector3(0.42, 0.48, 0.24)
 	_add_player_part("TrailPack", pack, leather, Vector3(0.0, 1.18, 0.30), Vector3.ZERO, Vector3.ONE)
@@ -692,7 +701,37 @@ func _add_player_part(part_name: String, mesh: Mesh, material: Material, part_po
 	part.position = part_position
 	part.rotation_degrees = part_rotation
 	part.scale = part_scale
-	player.add_child(part)
+	player_visual_root.add_child(part)
+
+func _add_player_limb(pivot_name: String, part_name: String, mesh: Mesh, material: Material, pivot_position: Vector3, mesh_offset: Vector3, part_scale: Vector3) -> Node3D:
+	var pivot: Node3D = Node3D.new()
+	pivot.name = pivot_name
+	pivot.position = pivot_position
+	player_visual_root.add_child(pivot)
+	var part: MeshInstance3D = MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	part.material_override = material
+	part.position = mesh_offset
+	part.scale = part_scale
+	pivot.add_child(part)
+	return pivot
+
+func _update_player_animation(delta: float) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(player_visual_root):
+		return
+	var horizontal_speed: float = Vector2(player.velocity.x, player.velocity.z).length()
+	var moving: bool = horizontal_speed > 0.35 and player.is_on_floor()
+	var gait_rate: float = 9.5 if is_sprinting else 7.0
+	var gait: float = sin(wind_clock * gait_rate) if moving else sin(wind_clock * 1.7) * 0.035
+	player_visual_root.position.y = 0.035 + (absf(gait) * 0.055 if moving else sin(wind_clock * 1.7) * 0.012)
+	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.018, -0.075, 0.075)
+	for i in range(player_arm_pivots.size()):
+		var phase: float = gait if i == 0 else -gait
+		player_arm_pivots[i].rotation.x = phase * (0.42 if moving else 0.06)
+	for i in range(player_leg_pivots.size()):
+		var phase: float = gait if i == 0 else -gait
+		player_leg_pivots[i].rotation.x = -phase * (0.52 if moving else 0.025)
 
 func _create_player() -> void:
 	player = CharacterBody3D.new()
@@ -760,8 +799,9 @@ func _create_hud() -> void:
 	ui_layer.add_child(hud)
 
 	var top_panel: PanelContainer = PanelContainer.new()
+	top_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_panel.position = Vector2(22.0, 18.0)
-	top_panel.custom_minimum_size = Vector2(340.0, 126.0)
+	top_panel.custom_minimum_size = Vector2(360.0, 126.0)
 	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.065, 0.88)))
 	hud.add_child(top_panel)
 	var top_box: VBoxContainer = VBoxContainer.new()
@@ -789,7 +829,7 @@ func _create_hud() -> void:
 	top_box.add_child(survival_label)
 
 	message_label = Label.new()
-	message_label.position = Vector2(22.0, 126.0)
+	message_label.position = Vector2(22.0, 150.0)
 	message_label.custom_minimum_size = Vector2(480.0, 42.0)
 	message_label.add_theme_font_size_override("font_size", 16)
 	message_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))

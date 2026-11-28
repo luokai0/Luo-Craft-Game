@@ -29,6 +29,10 @@ func _run() -> void:
 		failures.append("player spawn is not grounded at the terrain surface")
 	if spawned_player.get_node_or_null("FieldTunic") == null or spawned_player.get_node_or_null("TrailPack") == null:
 		failures.append("player visual is still missing the scout model")
+	if spawned_player.get_node_or_null("ScoutVisual") == null:
+		failures.append("player visual root is missing")
+	if game.get("player_arm_pivots").size() != 2 or game.get("player_leg_pivots").size() != 2:
+		failures.append("player walk-cycle limb pivots are incomplete")
 	if game.get_tree().get_nodes_in_group("harvestable").size() < 60:
 		failures.append("resource population is unexpectedly small")
 	if game.get_tree().get_nodes_in_group("wildlife").size() < 4:
