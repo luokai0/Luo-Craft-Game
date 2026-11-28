@@ -167,6 +167,7 @@ jobs:
             game/build/android-emulator-version.txt
             game/build/android-package-dump.txt
             game/build/android-activities.txt
+            game/build/android-emulator-screenshot.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Publish APK to GitHub Release

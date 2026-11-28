@@ -54,4 +54,6 @@ if grep -E "Godot.*(Can.t run project|ERROR|Error:)|GodotFragment.*(Engine initi
 fi
 
 grep -E "mResumedActivity|topResumedActivity" game/build/android-activities.txt
-echo "Android emulator launch smoke test passed."
+grep -Fq "SCREEN_ORIENTATION_LANDSCAPE" game/build/android-activities.txt || { echo "::error::Android activity did not request landscape orientation."; exit 1; }
+test -s game/build/android-emulator-screenshot.png || { echo "::error::Android emulator screenshot was not captured."; exit 1; }
+echo "Android emulator landscape launch and screenshot checks passed."
