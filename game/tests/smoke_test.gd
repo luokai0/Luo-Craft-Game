@@ -21,9 +21,11 @@ func _run() -> void:
 		failures.append("player was not created")
 	if game.get_tree().get_nodes_in_group("harvestable").size() < 60:
 		failures.append("resource population is unexpectedly small")
+	if game.get_tree().get_nodes_in_group("wildlife").size() < 4:
+		failures.append("valley wildlife population is missing")
 	if game.get_node_or_null("HUDLayer/MobileHUD") == null:
 		failures.append("mobile HUD is missing from its CanvasLayer")
-	if game.get_node_or_null("World/Player/CameraPivot/ThirdPersonCamera") == null:
+	if game.get_node_or_null("World/Player/CameraPivot/CameraArm/ThirdPersonCamera") == null:
 		failures.append("third-person camera is missing")
 	if game.has_method("_add_item"):
 		game.call("_add_item", "wood", 3)

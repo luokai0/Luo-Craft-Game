@@ -9,7 +9,8 @@ Current playable slice: **Mosslight Valley**
 
 ## First playable systems
 
-- Third-person character controller, orbit camera and touch joystick.
+- Third-person character controller, collision-aware SpringArm camera and touch joystick.
+- Five roaming deer with simple flee/wander AI and wind-driven tree/campfire motion.
 - Procedurally shaped valley terrain with a river, forest, stone deposits and forage.
 - Resource gathering for wood, stone, fiber and edible berries.
 - Inventory, stone-axe crafting, campfire building and a modular field shelter.
@@ -41,7 +42,7 @@ The project uses the Compatibility renderer for broader Android device coverage.
 | Eat berries | EAT BERRIES | HUD button |
 | Drink river water | ACTION near river | HUD button |
 | Build field shelter | BUILD SHELTER | HUD button |
-| Sprint | Hold SPRINT toggle | Shift (future input binding) |
+| Sprint | SPRINT toggle | Hold Shift |
 | Build campfire | BUILD FIRE | HUD button |
 | Inventory | BAG | I |
 | Save | Inventory → SAVE WORLD | F5 |

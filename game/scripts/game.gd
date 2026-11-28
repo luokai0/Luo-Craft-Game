@@ -9,6 +9,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_noise: FastNoiseLite = FastNoiseLite.new()
 var player: CharacterBody3D
 var camera_pivot: Node3D
+var camera_arm: SpringArm3D
 var camera: Camera3D
 var interaction_ray: RayCast3D
 var sun: DirectionalLight3D
@@ -22,6 +23,11 @@ var target_label: Label
 var day_label: Label
 var message_label: Label
 var resource_nodes: Dictionary = {}
+var wildlife_agents: Array[Dictionary] = []
+var tree_crowns: Array[MeshInstance3D] = []
+var campfire_lights: Array[OmniLight3D] = []
+var campfire_flames: Array[MeshInstance3D] = []
+var wind_clock: float = 0.0
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0}
@@ -49,6 +55,9 @@ var leaf_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
 var plant_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
+var deer_material: StandardMaterial3D
+var deer_light_material: StandardMaterial3D
+var deer_dark_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
@@ -63,6 +72,7 @@ func _ready() -> void:
 	_create_terrain()
 	_create_river()
 	_scatter_resources()
+	_scatter_wildlife()
 	_create_player()
 	_create_hud()
 	_load_game()
@@ -75,6 +85,8 @@ func _process(delta: float) -> void:
 	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
 	_update_day_cycle()
 	_update_survival(delta)
+	_update_wildlife(delta)
+	_update_world_ambience(delta)
 	if message_seconds > 0.0:
 		message_seconds -= delta
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
@@ -95,7 +107,7 @@ func _physics_process(delta: float) -> void:
 		input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
 	var current_speed: float = move_speed
-	if is_sprinting and input_vector.length() > 0.1 and stamina > 0.5:
+	if (is_sprinting or Input.is_key_pressed(KEY_SHIFT)) and input_vector.length() > 0.1 and stamina > 0.5:
 		current_speed = 8.2
 		stamina = maxf(0.0, stamina - 22.0 * delta)
 	else:
@@ -164,6 +176,9 @@ func _create_materials() -> void:
 	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
 	plant_material = _material(Color(0.48, 0.62, 0.30), 0.9)
 	berry_material = _material(Color(0.68, 0.12, 0.20), 0.34)
+	deer_material = _material(Color(0.40, 0.25, 0.15), 0.82)
+	deer_light_material = _material(Color(0.66, 0.48, 0.29), 0.78)
+	deer_dark_material = _material(Color(0.17, 0.12, 0.09), 0.9)
 	water_material = _material(Color(0.12, 0.39, 0.48, 0.78), 0.25)
 	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
@@ -331,6 +346,8 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	crown_top.material_override = leaf_material
 	crown_top.position = Vector3(0.25, 4.15, 0.0)
 	body.add_child(crown_top)
+	tree_crowns.append(crown)
+	tree_crowns.append(crown_top)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
@@ -398,6 +415,138 @@ func _create_plant(x: float, z: float, world_id: String, resource_type: String) 
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
+func _scatter_wildlife() -> void:
+	for i in range(5):
+		var point: Vector2 = _random_world_point(26.0, 72.0)
+		_create_deer(point.x, point.y, i)
+
+func _create_deer(x: float, z: float, deer_index: int) -> void:
+	var deer: Node3D = Node3D.new()
+	deer.name = "MosslightDeer_%02d" % deer_index
+	deer.position = Vector3(x, _height_at(x, z), z)
+	deer.add_to_group("wildlife")
+	var body: MeshInstance3D = MeshInstance3D.new()
+	var body_mesh: CapsuleMesh = CapsuleMesh.new()
+	body_mesh.radius = 0.38
+	body_mesh.height = 1.55
+	body.mesh = body_mesh
+	body.material_override = deer_material
+	body.position = Vector3(0.0, 1.05, 0.0)
+	body.scale = Vector3(0.90, 0.80, 1.45)
+	deer.add_child(body)
+	var neck: MeshInstance3D = MeshInstance3D.new()
+	var neck_mesh: CylinderMesh = CylinderMesh.new()
+	neck_mesh.top_radius = 0.12
+	neck_mesh.bottom_radius = 0.22
+	neck_mesh.height = 0.78
+	neck.mesh = neck_mesh
+	neck.material_override = deer_light_material
+	neck.position = Vector3(0.0, 1.48, -0.48)
+	neck.rotation_degrees.x = -28.0
+	deer.add_child(neck)
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var head_mesh: SphereMesh = SphereMesh.new()
+	head_mesh.radius = 0.25
+	head_mesh.height = 0.48
+	head.mesh = head_mesh
+	head.material_override = deer_light_material
+	head.position = Vector3(0.0, 1.82, -0.78)
+	deer.add_child(head)
+	var muzzle: MeshInstance3D = MeshInstance3D.new()
+	var muzzle_mesh: SphereMesh = SphereMesh.new()
+	muzzle_mesh.radius = 0.13
+	muzzle_mesh.height = 0.22
+	muzzle.mesh = muzzle_mesh
+	muzzle.material_override = deer_dark_material
+	muzzle.position = Vector3(0.0, 1.72, -0.98)
+	deer.add_child(muzzle)
+	for leg_x in [-0.22, 0.22]:
+		for leg_z in [-0.40, 0.42]:
+			var leg: MeshInstance3D = MeshInstance3D.new()
+			var leg_mesh: CylinderMesh = CylinderMesh.new()
+			leg_mesh.top_radius = 0.065
+			leg_mesh.bottom_radius = 0.09
+			leg_mesh.height = 0.68
+			leg.mesh = leg_mesh
+			leg.material_override = deer_dark_material
+			leg.position = Vector3(leg_x, 0.42, leg_z)
+			deer.add_child(leg)
+	var ear: MeshInstance3D = MeshInstance3D.new()
+	var ear_mesh: SphereMesh = SphereMesh.new()
+	ear_mesh.radius = 0.10
+	ear_mesh.height = 0.28
+	ear.mesh = ear_mesh
+	ear.material_override = deer_dark_material
+	ear.position = Vector3(0.20, 2.02, -0.72)
+	ear.scale = Vector3(0.65, 1.0, 0.55)
+	deer.add_child(ear)
+	world_root.add_child(deer)
+	wildlife_agents.append({
+		"node": deer,
+		"direction": Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized(),
+		"turn_timer": rng.randf_range(1.5, 4.0),
+		"state": "wander"
+	})
+
+func _update_wildlife(delta: float) -> void:
+	if not is_instance_valid(player):
+		return
+	for i in range(wildlife_agents.size()):
+		var agent: Dictionary = wildlife_agents[i]
+		var deer: Node3D = agent.get("node") as Node3D
+		if not is_instance_valid(deer):
+			continue
+		var direction: Vector3 = agent.get("direction", Vector3.FORWARD) as Vector3
+		var to_player: Vector3 = player.global_position - deer.global_position
+		var distance_squared: float = Vector2(to_player.x, to_player.z).length_squared()
+		var state: String = str(agent.get("state", "wander"))
+		if distance_squared < 144.0:
+			state = "flee"
+		elif distance_squared > 289.0:
+			state = "wander"
+		var speed: float = 1.25
+		var turn_timer: float = float(agent.get("turn_timer", 0.0)) - delta
+		if state == "flee":
+			direction = Vector3(-to_player.x, 0.0, -to_player.z).normalized()
+			speed = 5.8
+			turn_timer = 0.35
+		elif turn_timer <= 0.0:
+			direction = Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized()
+			turn_timer = rng.randf_range(1.8, 4.8)
+		var next_x: float = deer.position.x + direction.x * speed * delta
+		var next_z: float = deer.position.z + direction.z * speed * delta
+		if absf(next_x) > 80.0:
+			direction.x = -signf(next_x)
+		if absf(next_z) > 80.0:
+			direction.z = -signf(next_z)
+		if absf(next_x - 20.0) < 6.5:
+			direction.x = -1.0 if deer.position.x < 20.0 else 1.0
+		direction = direction.normalized()
+		deer.position.x += direction.x * speed * delta
+		deer.position.z += direction.z * speed * delta
+		deer.position.y = _height_at(deer.position.x, deer.position.z)
+		if direction.length_squared() > 0.01:
+			deer.rotation.y = lerp_angle(deer.rotation.y, atan2(-direction.x, -direction.z), delta * 4.0)
+		agent["direction"] = direction
+		agent["turn_timer"] = turn_timer
+		agent["state"] = state
+		wildlife_agents[i] = agent
+
+func _update_world_ambience(delta: float) -> void:
+	wind_clock += delta
+	for i in range(tree_crowns.size()):
+		var crown: MeshInstance3D = tree_crowns[i]
+		if is_instance_valid(crown):
+			crown.rotation.z = sin(wind_clock * 0.62 + float(i) * 0.37) * 0.022
+			crown.rotation.x = cos(wind_clock * 0.51 + float(i) * 0.29) * 0.016
+	for i in range(campfire_lights.size()):
+		var light: OmniLight3D = campfire_lights[i]
+		var flame: MeshInstance3D = campfire_flames[i]
+		if is_instance_valid(light):
+			light.light_energy = 1.05 + sin(wind_clock * 8.5 + float(i)) * 0.18
+		if is_instance_valid(flame):
+			flame.scale.y = 1.12 + sin(wind_clock * 9.0 + float(i) * 1.4) * 0.12
+
 func _create_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
@@ -431,13 +580,23 @@ func _create_player() -> void:
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
 	player.add_child(camera_pivot)
+	camera_arm = SpringArm3D.new()
+	camera_arm.name = "CameraArm"
+	camera_arm.spring_length = 5.2
+	camera_arm.collision_mask = 1
+	camera_arm.margin = 0.18
+	var camera_probe: SphereShape3D = SphereShape3D.new()
+	camera_probe.radius = 0.24
+	camera_arm.shape = camera_probe
+	camera_arm.rotation_degrees.x = 12.0
+	camera_pivot.add_child(camera_arm)
 	camera = Camera3D.new()
 	camera.name = "ThirdPersonCamera"
-	camera.position = Vector3(0.0, 1.15, 5.2)
-	camera.rotation_degrees.x = -13.0
+	camera.position = Vector3.ZERO
+	camera.rotation_degrees.x = -24.0
 	camera.current = true
 	camera.fov = 72.0
-	camera_pivot.add_child(camera)
+	camera_arm.add_child(camera)
 	interaction_ray = RayCast3D.new()
 	interaction_ray.name = "InteractionRay"
 	interaction_ray.target_position = Vector3(0.0, 0.0, -7.0)
@@ -637,7 +796,7 @@ func _rotate_camera(relative: Vector2) -> void:
 	if not is_instance_valid(camera_pivot):
 		return
 	camera_pivot.rotation.y -= relative.x * 0.0045
-	camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - relative.y * 0.16, -48.0, 8.0)
+	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -5.0, 42.0)
 
 func _jump() -> void:
 	if not is_instance_valid(player) or not player.is_on_floor():
@@ -658,7 +817,10 @@ func _interact() -> void:
 		return
 	var target: Object = interaction_ray.get_collider()
 	if not target is Node3D or not target.has_meta("resource_type"):
-		_set_message("Nothing to gather here.", 1.8)
+		if _is_near_water():
+			_drink_water()
+		else:
+			_set_message("Nothing to gather here.", 1.8)
 		return
 	var node: Node3D = target as Node3D
 	var world_id: String = str(node.get_meta("world_id", ""))
@@ -849,6 +1011,8 @@ func _create_campfire(position_in_world: Vector3) -> void:
 	light.omni_range = 7.0
 	light.position.y = 1.2
 	fire.add_child(light)
+	campfire_lights.append(light)
+	campfire_flames.append(flame)
 	world_root.add_child(fire)
 
 func _toggle_inventory() -> void:
