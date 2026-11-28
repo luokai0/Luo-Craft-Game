@@ -1157,29 +1157,31 @@ func _spawn_gather_feedback(position_in_world: Vector3, resource_type: String) -
 	burst.one_shot = true
 	burst.explosiveness = 0.94
 	burst.emitting = false
-	var particle_material: ParticleProcessMaterial = ParticleProcessMaterial.new()
-	particle_material.direction = Vector3(0.0, 1.0, 0.0)
-	particle_material.spread = 180.0
-	particle_material.initial_velocity_min = 1.1
-	particle_material.initial_velocity_max = 2.6
-	particle_material.gravity = Vector3(0.0, -4.8, 0.0)
-	particle_material.scale_min = 0.045
-	particle_material.scale_max = 0.11
+	burst.direction = Vector3(0.0, 1.0, 0.0)
+	burst.spread = 180.0
+	burst.initial_velocity_min = 1.1
+	burst.initial_velocity_max = 2.6
+	burst.gravity = Vector3(0.0, -4.8, 0.0)
+	burst.scale_amount_min = 0.045
+	burst.scale_amount_max = 0.11
 	match resource_type:
 		"wood":
-			particle_material.color = Color(0.62, 0.43, 0.25)
+			burst.color = Color(0.62, 0.43, 0.25)
 		"stone":
-			particle_material.color = Color(0.58, 0.64, 0.66)
+			burst.color = Color(0.58, 0.64, 0.66)
 		"berries":
-			particle_material.color = Color(0.78, 0.22, 0.28)
+			burst.color = Color(0.78, 0.22, 0.28)
 		_:
-			particle_material.color = Color(0.48, 0.68, 0.34)
-	burst.process_material = particle_material
+			burst.color = Color(0.48, 0.68, 0.34)
 	var particle_mesh: SphereMesh = SphereMesh.new()
 	particle_mesh.radius = 0.075
 	particle_mesh.height = 0.13
 	particle_mesh.radial_segments = 5
 	particle_mesh.rings = 3
+	var particle_surface: StandardMaterial3D = StandardMaterial3D.new()
+	particle_surface.vertex_color_use_as_albedo = true
+	particle_surface.roughness = 0.9
+	particle_mesh.material = particle_surface
 	burst.mesh = particle_mesh
 	world_root.add_child(burst)
 	burst.emitting = true
