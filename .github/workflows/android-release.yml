@@ -158,30 +158,7 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            set -euo pipefail
-            mkdir -p game/build
-            adb devices -l
-            adb wait-for-device
-            adb shell getprop sys.boot_completed | grep -q 1
-            adb logcat -c
-            adb install -r game/build/LuoCraftGame.apk
-            adb shell monkey -p com.luoscreations.luocraftgame 1
-            launched=0
-            for attempt in $(seq 1 45); do
-              if adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then launched=1; break; fi
-              sleep 1
-            done
-            adb logcat -d > game/build/android-emulator-logcat.txt
-            if [ "$launched" -ne 1 ]; then
-              cat game/build/android-emulator-logcat.txt
-              echo "::error::Luo Craft process exited during Android emulator startup."
-              exit 1
-            fi
-            if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR|SIGSEGV" game/build/android-emulator-logcat.txt; then
-              exit 1
-            fi
-            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
+          script: bash game/scripts/android_emulator_smoke.sh
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
