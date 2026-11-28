@@ -92,6 +92,11 @@ func _run() -> void:
 		game.call("_craft_torch")
 		if int(game.get("inventory").get("torch", 0)) != 1:
 			failures.append("field torch recipe failed")
+		game.call("_add_item", "wood", 4)
+		game.call("_add_item", "stone", 2)
+		game.call("_build_campfire")
+		if game.get("campfire_positions").size() != 1:
+			failures.append("campfire construction failed")
 		game.call("_set_torch_enabled", true)
 		if not bool(game.get("torch_light").visible):
 			failures.append("torch light did not equip")
@@ -121,9 +126,26 @@ func _run() -> void:
 	game.call("_save_game")
 	if not FileAccess.file_exists("user://luo_craft_save.json"):
 		failures.append("save file was not written")
+	# Delete placed objects and reconstruct them from the saved data.
+	for child in game.get_node("World").get_children():
+		if child.name in ["FieldShelter", "FieldWorkbench", "Campfire"]:
+			child.queue_free()
+	game.get("shelter_positions").clear()
+	game.get("shelter_facings").clear()
+	game.get("workbench_positions").clear()
+	game.get("workbench_facings").clear()
+	game.get("campfire_positions").clear()
+	await process_frame
+	game.call("_load_game")
+	if game.get("shelter_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_shelter").size() != 1:
+		failures.append("saved field shelter did not restore")
+	if game.get("workbench_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_workbench").size() != 1:
+		failures.append("saved workbench did not restore")
+	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
+		failures.append("saved campfire did not restore")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 4:
-		failures.append("version 2 save data was not written")
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 5:
+		failures.append("version 5 save data was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")
 		quit(0)

@@ -55,6 +55,7 @@ var stamina: float = 100.0
 var is_sprinting: bool = false
 var survival_ui_timer: float = 0.0
 var shelter_positions: Array[Vector3] = []
+var shelter_facings: Array[float] = []
 var workbench_positions: Array[Vector3] = []
 var workbench_facings: Array[float] = []
 var survival_label: Label
@@ -1251,6 +1252,7 @@ func _build_shelter() -> void:
 	var place: Vector3 = player.global_position + forward * 4.4
 	place.y = _height_at(place.x, place.z)
 	shelter_positions.append(place)
+	shelter_facings.append(player.rotation.y)
 	_create_shelter(place, player.rotation.y)
 	_set_message("FIELD SHELTER BUILT  •  rest here to recover energy.", 3.0)
 	_update_inventory_text()
@@ -1284,6 +1286,7 @@ func _is_near_workbench() -> bool:
 func _create_workbench(position_in_world: Vector3, facing: float) -> void:
 	var bench: Node3D = Node3D.new()
 	bench.name = "FieldWorkbench"
+	bench.add_to_group("placed_workbench")
 	bench.position = position_in_world
 	bench.rotation.y = facing
 	var top: BoxMesh = BoxMesh.new()
@@ -1324,6 +1327,7 @@ func _add_workbench_piece(parent: Node3D, piece_name: String, mesh: Mesh, piece_
 func _create_shelter(position_in_world: Vector3, facing: float) -> void:
 	var shelter: Node3D = Node3D.new()
 	shelter.name = "FieldShelter"
+	shelter.add_to_group("placed_shelter")
 	shelter.position = position_in_world
 	shelter.rotation.y = facing
 	var floor_mesh: BoxMesh = BoxMesh.new()
@@ -1374,6 +1378,7 @@ func _build_campfire() -> void:
 func _create_campfire(position_in_world: Vector3) -> void:
 	var fire: Node3D = Node3D.new()
 	fire.name = "Campfire"
+	fire.add_to_group("placed_campfire")
 	fire.position = position_in_world
 	var base: MeshInstance3D = MeshInstance3D.new()
 	var base_mesh: CylinderMesh = CylinderMesh.new()
@@ -1552,15 +1557,17 @@ func _save_game() -> void:
 	for point in campfire_positions:
 		campfires.append([point.x, point.y, point.z])
 	var shelters: Array = []
-	for point in shelter_positions:
-		shelters.append([point.x, point.y, point.z])
+	for i in range(shelter_positions.size()):
+		var point: Vector3 = shelter_positions[i]
+		var facing: float = shelter_facings[i] if i < shelter_facings.size() else 0.0
+		shelters.append([point.x, point.y, point.z, facing])
 	var workbenches: Array = []
 	for i in range(workbench_positions.size()):
 		var point: Vector3 = workbench_positions[i]
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 4,
+		"version": 5,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
@@ -1584,7 +1591,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 4:
+	if version < 1 or version > 5:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -1627,6 +1634,24 @@ func _load_game() -> void:
 				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
 				campfire_positions.append(point)
 				_create_campfire(point)
+	var saved_shelters: Variant = data.get("shelters", [])
+	if saved_shelters is Array:
+		for coords in saved_shelters:
+			if coords is Array and coords.size() >= 3:
+				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				var facing: float = float(coords[3]) if coords.size() >= 4 else 0.0
+				shelter_positions.append(point)
+				shelter_facings.append(facing)
+				_create_shelter(point, facing)
+	var saved_workbenches: Variant = data.get("workbenches", [])
+	if saved_workbenches is Array:
+		for coords in saved_workbenches:
+			if coords is Array and coords.size() >= 3:
+				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				var facing: float = float(coords[3]) if coords.size() >= 4 else 0.0
+				workbench_positions.append(point)
+				workbench_facings.append(facing)
+				_create_workbench(point, facing)
 	_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
 
 func _notification(what: int) -> void:
