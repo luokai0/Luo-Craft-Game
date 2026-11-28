@@ -1,0 +1,820 @@
+extends Node3D
+
+const WORLD_SEED: int = 734921
+const SAVE_PATH: String = "user://luo_craft_save.json"
+const DAY_LENGTH_SECONDS: float = 360.0
+const WORLD_RADIUS: float = 92.0
+
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var terrain_noise: FastNoiseLite = FastNoiseLite.new()
+var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera: Camera3D
+var interaction_ray: RayCast3D
+var sun: DirectionalLight3D
+var world_root: Node3D
+var ui_layer: CanvasLayer
+var hud: Control
+var inventory_panel: PanelContainer
+var inventory_label: Label
+var status_label: Label
+var target_label: Label
+var day_label: Label
+var message_label: Label
+var resource_nodes: Dictionary = {}
+var harvested_ids: Array[String] = []
+var campfire_positions: Array[Vector3] = []
+var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0}
+var world_time: float = 0.28
+var joystick_vector: Vector2 = Vector2.ZERO
+var active_joystick_touch: int = -1
+var active_look_touch: int = -1
+var joystick_origin: Vector2 = Vector2.ZERO
+var message_seconds: float = 0.0
+var is_inventory_open: bool = false
+var is_paused: bool = false
+var move_speed: float = 5.2
+
+var grass_material: StandardMaterial3D
+var trunk_material: StandardMaterial3D
+var leaf_material: StandardMaterial3D
+var rock_material: StandardMaterial3D
+var plant_material: StandardMaterial3D
+var water_material: StandardMaterial3D
+var stone_ring_material: StandardMaterial3D
+var flame_material: StandardMaterial3D
+
+func _ready() -> void:
+	rng.seed = WORLD_SEED
+	terrain_noise.seed = WORLD_SEED
+	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	terrain_noise.frequency = 0.018
+	_create_materials()
+	_create_world_environment()
+	_create_terrain()
+	_create_river()
+	_scatter_resources()
+	_create_player()
+	_create_hud()
+	_load_game()
+	_update_inventory_text()
+	_set_message("Mosslight Valley — gather, craft, and make this place yours.", 5.0)
+
+func _process(delta: float) -> void:
+	if is_paused:
+		return
+	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
+	_update_day_cycle()
+	if message_seconds > 0.0:
+		message_seconds -= delta
+		if message_seconds <= 0.0 and is_instance_valid(message_label):
+			message_label.text = ""
+	_update_target_hint()
+
+func _physics_process(delta: float) -> void:
+	if is_paused or not is_instance_valid(player):
+		return
+	var input_vector: Vector2 = joystick_vector
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input_vector.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input_vector.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input_vector.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input_vector.y += 1.0
+	input_vector = input_vector.limit_length(1.0)
+	var forward: Vector3 = -camera_pivot.global_basis.z
+	var right: Vector3 = camera_pivot.global_basis.x
+	forward.y = 0.0
+	right.y = 0.0
+	forward = forward.normalized()
+	right = right.normalized()
+	var direction: Vector3 = (right * input_vector.x + forward * -input_vector.y).normalized()
+	if direction.length_squared() > 0.001:
+		player.velocity.x = direction.x * move_speed
+		player.velocity.z = direction.z * move_speed
+		player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
+	else:
+		player.velocity.x = move_toward(player.velocity.x, 0.0, move_speed * 5.0 * delta)
+		player.velocity.z = move_toward(player.velocity.z, 0.0, move_speed * 5.0 * delta)
+	if not player.is_on_floor():
+		player.velocity.y -= 19.0 * delta
+	else:
+		player.velocity.y = -0.15
+	player.move_and_slide()
+
+func _input(event: InputEvent) -> void:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		var touch: InputEventScreenTouch = event
+		if touch.pressed:
+			if touch.position.x < viewport_size.x * 0.46 and touch.position.y > viewport_size.y * 0.48:
+				active_joystick_touch = touch.index
+				joystick_origin = touch.position
+				_set_joystick(touch.position)
+			elif touch.position.x > viewport_size.x * 0.52 and touch.position.y < viewport_size.y * 0.70:
+				active_look_touch = touch.index
+		else:
+			if touch.index == active_joystick_touch:
+				active_joystick_touch = -1
+				joystick_vector = Vector2.ZERO
+				_update_joystick_visual()
+			if touch.index == active_look_touch:
+				active_look_touch = -1
+	elif event is InputEventScreenDrag:
+		var drag: InputEventScreenDrag = event
+		if drag.index == active_joystick_touch:
+			_set_joystick(drag.position)
+		elif drag.index == active_look_touch:
+			_rotate_camera(drag.relative)
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_rotate_camera(event.relative)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_E:
+			_interact()
+		elif event.keycode == KEY_SPACE:
+			_jump()
+		elif event.keycode == KEY_I:
+			_toggle_inventory()
+		elif event.keycode == KEY_F5:
+			_save_game()
+
+func _create_materials() -> void:
+	grass_material = _material(Color(0.20, 0.34, 0.22), 0.96)
+	trunk_material = _material(Color(0.30, 0.19, 0.11), 0.9)
+	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
+	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
+	plant_material = _material(Color(0.48, 0.62, 0.30), 0.9)
+	water_material = _material(Color(0.12, 0.39, 0.48, 0.78), 0.25)
+	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
+	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
+	flame_material.emission_enabled = true
+	flame_material.emission = Color(1.0, 0.19, 0.025)
+	flame_material.emission_energy_multiplier = 2.4
+
+func _material(color: Color, roughness: float) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	return mat
+
+func _create_world_environment() -> void:
+	world_root = Node3D.new()
+	world_root.name = "World"
+	add_child(world_root)
+	var environment: Environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky: Sky = Sky.new()
+	var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.10, 0.23, 0.34)
+	sky_material.sky_horizon_color = Color(0.68, 0.76, 0.75)
+	sky_material.ground_bottom_color = Color(0.08, 0.11, 0.10)
+	sky_material.ground_horizon_color = Color(0.38, 0.45, 0.39)
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.72
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.52, 0.65, 0.62)
+	environment.fog_density = 0.0018
+	var world_environment: WorldEnvironment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 75.0
+	add_child(sun)
+
+func _height_at(x: float, z: float) -> float:
+	var broad: float = terrain_noise.get_noise_2d(x, z) * 4.2
+	var detail: float = sin(x * 0.075) * cos(z * 0.061) * 0.55
+	var valley: float = -absf(x - 20.0) * 0.012
+	return broad + detail + valley
+
+func _create_terrain() -> void:
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments: int = 84
+	var extent: float = WORLD_RADIUS
+	var step: float = extent * 2.0 / float(segments)
+	for z in range(segments):
+		for x in range(segments):
+			var x0: float = -extent + float(x) * step
+			var z0: float = -extent + float(z) * step
+			var x1: float = x0 + step
+			var z1: float = z0 + step
+			var a: Vector3 = Vector3(x0, _height_at(x0, z0), z0)
+			var b: Vector3 = Vector3(x1, _height_at(x1, z0), z0)
+			var c: Vector3 = Vector3(x0, _height_at(x0, z1), z1)
+			var d: Vector3 = Vector3(x1, _height_at(x1, z1), z1)
+			surface.add_vertex(a)
+			surface.add_vertex(c)
+			surface.add_vertex(b)
+			surface.add_vertex(b)
+			surface.add_vertex(c)
+			surface.add_vertex(d)
+	surface.generate_normals()
+	var terrain_mesh: ArrayMesh = surface.commit()
+	var terrain_body: StaticBody3D = StaticBody3D.new()
+	terrain_body.name = "ValleyTerrain"
+	terrain_body.collision_layer = 1
+	terrain_body.collision_mask = 1
+	var terrain_visual: MeshInstance3D = MeshInstance3D.new()
+	terrain_visual.mesh = terrain_mesh
+	terrain_visual.material_override = grass_material
+	terrain_body.add_child(terrain_visual)
+	var terrain_collision: CollisionShape3D = CollisionShape3D.new()
+	terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+	terrain_body.add_child(terrain_collision)
+	world_root.add_child(terrain_body)
+
+func _create_river() -> void:
+	var river: MeshInstance3D = MeshInstance3D.new()
+	river.name = "MosslightRiver"
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = Vector3(5.8, 0.10, 178.0)
+	river.mesh = mesh
+	river.material_override = water_material
+	river.position = Vector3(20.0, 0.20, 0.0)
+	river.rotation_degrees.y = -4.0
+	world_root.add_child(river)
+
+func _scatter_resources() -> void:
+	var id_counter: int = 0
+	for i in range(34):
+		var point: Vector2 = _random_world_point(10.0, 80.0)
+		id_counter += 1
+		_create_tree(point.x, point.y, "tree_%03d" % id_counter)
+	for i in range(23):
+		var point: Vector2 = _random_world_point(8.0, 82.0)
+		id_counter += 1
+		_create_rock(point.x, point.y, "rock_%03d" % id_counter)
+	for i in range(28):
+		var point: Vector2 = _random_world_point(5.0, 78.0)
+		id_counter += 1
+		_create_plant(point.x, point.y, "plant_%03d" % id_counter)
+
+func _random_world_point(min_distance: float, max_distance: float) -> Vector2:
+	for attempt in range(50):
+		var x: float = rng.randf_range(-max_distance, max_distance)
+		var z: float = rng.randf_range(-max_distance, max_distance)
+		if Vector2(x, z).length() < min_distance:
+			continue
+		if absf(x - 20.0) < 5.0:
+			continue
+		return Vector2(x, z)
+	return Vector2(rng.randf_range(-max_distance, max_distance), rng.randf_range(-max_distance, max_distance))
+
+func _create_tree(x: float, z: float, world_id: String) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = world_id
+	body.position = Vector3(x, _height_at(x, z), z)
+	body.set_meta("world_id", world_id)
+	body.set_meta("resource_type", "wood")
+	body.set_meta("resource_amount", 3)
+	body.add_to_group("harvestable")
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: CapsuleShape3D = CapsuleShape3D.new()
+	shape.radius = 0.48
+	shape.height = 3.7
+	collision.shape = shape
+	collision.position.y = 1.8
+	body.add_child(collision)
+	var trunk: MeshInstance3D = MeshInstance3D.new()
+	var trunk_mesh: CylinderMesh = CylinderMesh.new()
+	trunk_mesh.top_radius = 0.19
+	trunk_mesh.bottom_radius = 0.34
+	trunk_mesh.height = 3.0
+	trunk.mesh = trunk_mesh
+	trunk.material_override = trunk_material
+	trunk.position.y = 1.5
+	body.add_child(trunk)
+	var crown: MeshInstance3D = MeshInstance3D.new()
+	var crown_mesh: SphereMesh = SphereMesh.new()
+	crown_mesh.radius = 1.35
+	crown_mesh.height = 2.5
+	crown.mesh = crown_mesh
+	crown.material_override = leaf_material
+	crown.position.y = 3.45
+	crown.scale = Vector3(0.88, 1.0, 0.88)
+	body.add_child(crown)
+	var crown_top: MeshInstance3D = MeshInstance3D.new()
+	var top_mesh: SphereMesh = SphereMesh.new()
+	top_mesh.radius = 0.92
+	top_mesh.height = 1.8
+	crown_top.mesh = top_mesh
+	crown_top.material_override = leaf_material
+	crown_top.position = Vector3(0.25, 4.15, 0.0)
+	body.add_child(crown_top)
+	world_root.add_child(body)
+	resource_nodes[world_id] = body
+
+func _create_rock(x: float, z: float, world_id: String) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = world_id
+	body.position = Vector3(x, _height_at(x, z), z)
+	body.set_meta("world_id", world_id)
+	body.set_meta("resource_type", "stone")
+	body.set_meta("resource_amount", 2)
+	body.add_to_group("harvestable")
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: SphereShape3D = SphereShape3D.new()
+	shape.radius = 0.85
+	collision.shape = shape
+	collision.position.y = 0.55
+	body.add_child(collision)
+	var visual: MeshInstance3D = MeshInstance3D.new()
+	var rock_mesh: SphereMesh = SphereMesh.new()
+	rock_mesh.radius = 0.78
+	rock_mesh.height = 1.15
+	visual.mesh = rock_mesh
+	visual.material_override = rock_material
+	visual.position.y = 0.58
+	visual.scale = Vector3(1.0, 0.72, 1.12)
+	body.add_child(visual)
+	world_root.add_child(body)
+	resource_nodes[world_id] = body
+
+func _create_plant(x: float, z: float, world_id: String) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = world_id
+	body.position = Vector3(x, _height_at(x, z), z)
+	body.set_meta("world_id", world_id)
+	body.set_meta("resource_type", "fiber")
+	body.set_meta("resource_amount", 2)
+	body.add_to_group("harvestable")
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: SphereShape3D = SphereShape3D.new()
+	shape.radius = 0.34
+	collision.shape = shape
+	collision.position.y = 0.35
+	body.add_child(collision)
+	for i in range(3):
+		var leaf: MeshInstance3D = MeshInstance3D.new()
+		var leaf_mesh: SphereMesh = SphereMesh.new()
+		leaf_mesh.radius = 0.24
+		leaf_mesh.height = 0.68
+		leaf.mesh = leaf_mesh
+		leaf.material_override = plant_material
+		leaf.position = Vector3(float(i - 1) * 0.18, 0.32 + float(i % 2) * 0.12, 0.0)
+		leaf.scale = Vector3(0.55, 1.0, 0.65)
+		body.add_child(leaf)
+	world_root.add_child(body)
+	resource_nodes[world_id] = body
+
+func _create_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "Player"
+	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 1.2, 0.0)
+	player.collision_layer = 2
+	player.collision_mask = 1
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var capsule: CapsuleShape3D = CapsuleShape3D.new()
+	capsule.radius = 0.36
+	capsule.height = 1.8
+	collision.shape = capsule
+	collision.position.y = 0.9
+	player.add_child(collision)
+	var body_visual: MeshInstance3D = MeshInstance3D.new()
+	var body_mesh: CapsuleMesh = CapsuleMesh.new()
+	body_mesh.radius = 0.34
+	body_mesh.height = 1.72
+	body_visual.mesh = body_mesh
+	body_visual.material_override = _material(Color(0.78, 0.58, 0.36), 0.82)
+	body_visual.position.y = 0.9
+	player.add_child(body_visual)
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var head_mesh: SphereMesh = SphereMesh.new()
+	head_mesh.radius = 0.25
+	head_mesh.height = 0.5
+	head.mesh = head_mesh
+	head.material_override = _material(Color(0.85, 0.70, 0.54), 0.8)
+	head.position = Vector3(0.0, 1.82, 0.0)
+	player.add_child(head)
+	camera_pivot = Node3D.new()
+	camera_pivot.name = "CameraPivot"
+	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
+	player.add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.name = "ThirdPersonCamera"
+	camera.position = Vector3(0.0, 1.15, 5.2)
+	camera.rotation_degrees.x = -13.0
+	camera.current = true
+	camera.fov = 72.0
+	camera_pivot.add_child(camera)
+	interaction_ray = RayCast3D.new()
+	interaction_ray.name = "InteractionRay"
+	interaction_ray.target_position = Vector3(0.0, 0.0, -7.0)
+	interaction_ray.collision_mask = 1
+	interaction_ray.add_exception(player)
+	interaction_ray.enabled = true
+	camera.add_child(interaction_ray)
+	world_root.add_child(player)
+
+func _create_hud() -> void:
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 10
+	add_child(ui_layer)
+	hud = Control.new()
+	hud.name = "MobileHUD"
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(hud)
+
+	var top_panel: PanelContainer = PanelContainer.new()
+	top_panel.position = Vector2(22.0, 18.0)
+	top_panel.custom_minimum_size = Vector2(300.0, 96.0)
+	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.065, 0.88)))
+	hud.add_child(top_panel)
+	var top_box: VBoxContainer = VBoxContainer.new()
+	top_box.add_theme_constant_override("separation", 2)
+	top_panel.add_child(top_box)
+	var title: Label = Label.new()
+	title.text = "AETHERWILD  /  M O S S L I G H T"
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", Color(0.82, 0.82, 0.62))
+	top_box.add_child(title)
+	day_label = Label.new()
+	day_label.text = "DAY 01  •  DAWN"
+	day_label.add_theme_font_size_override("font_size", 13)
+	day_label.add_theme_color_override("font_color", Color(0.88, 0.92, 0.83))
+	top_box.add_child(day_label)
+	status_label = Label.new()
+	status_label.text = "WOOD 0   STONE 0   FIBER 0"
+	status_label.add_theme_font_size_override("font_size", 13)
+	status_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.62))
+	top_box.add_child(status_label)
+
+	message_label = Label.new()
+	message_label.position = Vector2(22.0, 126.0)
+	message_label.custom_minimum_size = Vector2(480.0, 42.0)
+	message_label.add_theme_font_size_override("font_size", 16)
+	message_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))
+	hud.add_child(message_label)
+
+	target_label = Label.new()
+	target_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	target_label.position = Vector2(-180.0, -126.0)
+	target_label.size = Vector2(360.0, 32.0)
+	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_label.add_theme_font_size_override("font_size", 15)
+	target_label.add_theme_color_override("font_color", Color(0.96, 0.92, 0.76))
+	hud.add_child(target_label)
+
+	var joystick_base: Panel = Panel.new()
+	joystick_base.name = "JoystickBase"
+	joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	joystick_base.position = Vector2(34.0, -188.0)
+	joystick_base.size = Vector2(148.0, 148.0)
+	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_base.add_theme_stylebox_override("panel", _panel_style(Color(0.14, 0.20, 0.17, 0.45), 74))
+	hud.add_child(joystick_base)
+	var joystick_knob: Panel = Panel.new()
+	joystick_knob.name = "JoystickKnob"
+	joystick_knob.position = Vector2(48.0, 48.0)
+	joystick_knob.size = Vector2(52.0, 52.0)
+	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joystick_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.78, 0.78, 0.61, 0.72), 26))
+	joystick_base.add_child(joystick_knob)
+
+	_add_hud_button("ACTION", Vector2(-174.0, -86.0), Callable(self, "_interact"))
+	_add_hud_button("JUMP", Vector2(-174.0, -146.0), Callable(self, "_jump"))
+	_add_hud_button("CRAFT", Vector2(-174.0, -206.0), Callable(self, "_craft_axe"))
+	_add_hud_button("BUILD FIRE", Vector2(-174.0, -266.0), Callable(self, "_build_campfire"))
+	_add_hud_button("BAG", Vector2(-174.0, -326.0), Callable(self, "_toggle_inventory"))
+
+	inventory_panel = PanelContainer.new()
+	inventory_panel.name = "InventoryPanel"
+	inventory_panel.set_anchors_preset(Control.PRESET_CENTER)
+	inventory_panel.position = Vector2(-190.0, -170.0)
+	inventory_panel.size = Vector2(380.0, 340.0)
+	inventory_panel.visible = false
+	inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	inventory_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.97)))
+	hud.add_child(inventory_panel)
+	var inventory_box: VBoxContainer = VBoxContainer.new()
+	inventory_box.add_theme_constant_override("separation", 12)
+	inventory_panel.add_child(inventory_box)
+	var inventory_title: Label = Label.new()
+	inventory_title.text = "FIELD PACK"
+	inventory_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inventory_title.add_theme_font_size_override("font_size", 23)
+	inventory_title.add_theme_color_override("font_color", Color(0.86, 0.80, 0.57))
+	inventory_box.add_child(inventory_title)
+	inventory_label = Label.new()
+	inventory_label.custom_minimum_size = Vector2(300.0, 120.0)
+	inventory_label.add_theme_font_size_override("font_size", 17)
+	inventory_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.86))
+	inventory_box.add_child(inventory_label)
+	var craft_button: Button = Button.new()
+	craft_button.text = "CRAFT STONE AXE  •  3 WOOD + 2 STONE"
+	craft_button.custom_minimum_size = Vector2(330.0, 48.0)
+	craft_button.pressed.connect(_craft_axe)
+	inventory_box.add_child(craft_button)
+	var save_button: Button = Button.new()
+	save_button.text = "SAVE WORLD"
+	save_button.custom_minimum_size = Vector2(330.0, 44.0)
+	save_button.pressed.connect(_save_game)
+	inventory_box.add_child(save_button)
+	var close_button: Button = Button.new()
+	close_button.text = "CLOSE"
+	close_button.custom_minimum_size = Vector2(330.0, 42.0)
+	close_button.pressed.connect(_toggle_inventory)
+	inventory_box.add_child(close_button)
+
+func _panel_style(color: Color, radius: int = 14) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.border_width_left = 1
+	style.border_width_right = 1
+	style.border_width_top = 1
+	style.border_width_bottom = 1
+	style.border_color = Color(0.72, 0.69, 0.48, 0.48)
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	return style
+
+func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> void:
+	var button: Button = Button.new()
+	button.text = text_value
+	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	button.position = bottom_right_offset
+	button.size = Vector2(154.0, 50.0)
+	button.custom_minimum_size = Vector2(154.0, 50.0)
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.76))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.91), 12))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(0.13, 0.20, 0.14, 0.97), 12))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.30, 0.34, 0.20, 0.98), 12))
+	button.pressed.connect(action)
+	hud.add_child(button)
+
+func _set_joystick(position_on_screen: Vector2) -> void:
+	var base: Control = hud.get_node_or_null("JoystickBase") as Control
+	if base == null:
+		return
+	var center: Vector2 = base.global_position + base.size * 0.5
+	joystick_vector = ((position_on_screen - center) / 58.0).limit_length(1.0)
+	_update_joystick_visual()
+
+func _update_joystick_visual() -> void:
+	if not is_instance_valid(hud):
+		return
+	var knob: Control = hud.get_node_or_null("JoystickBase/JoystickKnob") as Control
+	if knob != null:
+		knob.position = Vector2(48.0, 48.0) + joystick_vector * 43.0
+
+func _rotate_camera(relative: Vector2) -> void:
+	if not is_instance_valid(camera_pivot):
+		return
+	camera_pivot.rotation.y -= relative.x * 0.0045
+	camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - relative.y * 0.16, -48.0, 8.0)
+
+func _jump() -> void:
+	if is_instance_valid(player) and player.is_on_floor():
+		player.velocity.y = 7.0
+
+func _interact() -> void:
+	interaction_ray.force_raycast_update()
+	if not interaction_ray.is_colliding():
+		_set_message("Nothing in reach. Look toward a tree, stone, or plant.", 2.0)
+		return
+	var target: Object = interaction_ray.get_collider()
+	if not target is Node3D or not target.has_meta("resource_type"):
+		_set_message("Nothing to gather here.", 1.8)
+		return
+	var node: Node3D = target as Node3D
+	var world_id: String = str(node.get_meta("world_id", ""))
+	var resource_type: String = str(node.get_meta("resource_type", ""))
+	var amount: int = int(node.get_meta("resource_amount", 1))
+	if resource_type == "wood" and int(inventory.get("axe", 0)) > 0:
+		amount += 2
+	var label: String = resource_type.to_upper()
+	_add_item(resource_type, amount)
+	harvested_ids.append(world_id)
+	resource_nodes.erase(world_id)
+	node.queue_free()
+	_set_message("+%d %s  •  gathered" % [amount, label], 2.0)
+	_update_inventory_text()
+
+func _craft_axe() -> void:
+	if int(inventory.get("wood", 0)) < 3 or int(inventory.get("stone", 0)) < 2:
+		_set_message("Stone axe needs 3 wood and 2 stone.", 2.4)
+		return
+	_consume_item("wood", 3)
+	_consume_item("stone", 2)
+	_add_item("axe", 1)
+	_set_message("STONE AXE CRAFTED  •  trees now yield extra wood.", 3.0)
+	_update_inventory_text()
+
+func _build_campfire() -> void:
+	if int(inventory.get("wood", 0)) < 4 or int(inventory.get("stone", 0)) < 2:
+		_set_message("Campfire needs 4 wood and 2 stone.", 2.4)
+		return
+	_consume_item("wood", 4)
+	_consume_item("stone", 2)
+	var forward: Vector3 = -player.global_basis.z
+	var place: Vector3 = player.global_position + forward * 2.6
+	place.y = _height_at(place.x, place.z)
+	campfire_positions.append(place)
+	_create_campfire(place)
+	_set_message("CAMPFIRE BUILT  •  a little warmth in the wild.", 3.0)
+	_update_inventory_text()
+	_save_game()
+
+func _create_campfire(position_in_world: Vector3) -> void:
+	var fire: Node3D = Node3D.new()
+	fire.name = "Campfire"
+	fire.position = position_in_world
+	var base: MeshInstance3D = MeshInstance3D.new()
+	var base_mesh: CylinderMesh = CylinderMesh.new()
+	base_mesh.top_radius = 0.72
+	base_mesh.bottom_radius = 0.82
+	base_mesh.height = 0.20
+	base.mesh = base_mesh
+	base.material_override = stone_ring_material
+	base.position.y = 0.10
+	fire.add_child(base)
+	for i in range(5):
+		var stone: MeshInstance3D = MeshInstance3D.new()
+		var stone_mesh: SphereMesh = SphereMesh.new()
+		stone_mesh.radius = 0.23
+		stone_mesh.height = 0.30
+		stone.mesh = stone_mesh
+		stone.material_override = rock_material
+		var angle: float = TAU * float(i) / 5.0
+		stone.position = Vector3(cos(angle) * 0.58, 0.18, sin(angle) * 0.58)
+		stone.scale = Vector3(1.0, 0.75, 1.0)
+		fire.add_child(stone)
+	var flame: MeshInstance3D = MeshInstance3D.new()
+	var flame_mesh: SphereMesh = SphereMesh.new()
+	flame_mesh.radius = 0.36
+	flame_mesh.height = 0.9
+	flame.mesh = flame_mesh
+	flame.material_override = flame_material
+	flame.position.y = 0.62
+	flame.scale = Vector3(0.72, 1.2, 0.72)
+	fire.add_child(flame)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.light_color = Color(1.0, 0.43, 0.16)
+	light.light_energy = 1.2
+	light.omni_range = 7.0
+	light.position.y = 1.2
+	fire.add_child(light)
+	world_root.add_child(fire)
+
+func _toggle_inventory() -> void:
+	is_inventory_open = not is_inventory_open
+	inventory_panel.visible = is_inventory_open
+	is_paused = is_inventory_open
+	_update_inventory_text()
+
+func _add_item(item_id: String, amount: int) -> void:
+	inventory[item_id] = int(inventory.get(item_id, 0)) + amount
+
+func _consume_item(item_id: String, amount: int) -> bool:
+	var current: int = int(inventory.get(item_id, 0))
+	if current < amount:
+		return false
+	inventory[item_id] = current - amount
+	return true
+
+func _update_inventory_text() -> void:
+	if not is_instance_valid(inventory_label):
+		return
+	inventory_label.text = "WOOD       %03d\nSTONE      %03d\nFIBER      %03d\nBERRIES    %03d\nSTONE AXE  %s" % [
+		int(inventory.get("wood", 0)),
+		int(inventory.get("stone", 0)),
+		int(inventory.get("fiber", 0)),
+		int(inventory.get("berries", 0)),
+		"OWNED" if int(inventory.get("axe", 0)) > 0 else "NOT CRAFTED"
+	]
+	status_label.text = "WOOD %d   STONE %d   FIBER %d" % [
+		int(inventory.get("wood", 0)),
+		int(inventory.get("stone", 0)),
+		int(inventory.get("fiber", 0))
+	]
+
+func _update_target_hint() -> void:
+	if not is_instance_valid(interaction_ray) or is_inventory_open:
+		return
+	interaction_ray.force_raycast_update()
+	if interaction_ray.is_colliding():
+		var target: Object = interaction_ray.get_collider()
+		if target is Node and target.has_meta("resource_type"):
+			target_label.text = "ACTION  •  GATHER " + str(target.get_meta("resource_type")).to_upper()
+			return
+	target_label.text = "WASD / JOYSTICK  •  E / ACTION TO GATHER"
+
+func _update_day_cycle() -> void:
+	var angle: float = world_time * TAU
+	sun.rotation_degrees = Vector3(-90.0 + world_time * 360.0, -28.0, 0.0)
+	var daylight: float = clampf(sin(angle - PI * 0.5) * 0.5 + 0.58, 0.10, 1.18)
+	sun.light_energy = daylight
+	if is_instance_valid(day_label):
+		var phase: String = "DAWN"
+		if world_time > 0.25 and world_time < 0.48:
+			phase = "DAY"
+		elif world_time >= 0.48 and world_time < 0.62:
+			phase = "DUSK"
+		elif world_time >= 0.62:
+			phase = "NIGHT"
+		day_label.text = "DAY 01  •  " + phase
+
+func _set_message(text_value: String, seconds: float = 2.5) -> void:
+	if is_instance_valid(message_label):
+		message_label.text = text_value
+		message_seconds = seconds
+
+func _save_game() -> void:
+	if not is_instance_valid(player):
+		return
+	var campfires: Array = []
+	for point in campfire_positions:
+		campfires.append([point.x, point.y, point.z])
+	var payload: Dictionary = {
+		"version": 1,
+		"seed": WORLD_SEED,
+		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
+		"inventory": inventory.duplicate(true),
+		"world_time": world_time,
+		"harvested": harvested_ids.duplicate(),
+		"campfires": campfires
+	}
+	var temporary_path: String = SAVE_PATH + ".tmp"
+	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
+	if file == null:
+		_set_message("SAVE FAILED  •  storage could not be opened.", 3.0)
+		return
+	file.store_string(JSON.stringify(payload))
+	file.close()
+	if FileAccess.file_exists(SAVE_PATH):
+		if FileAccess.file_exists(SAVE_PATH + ".bak"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".bak"))
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_PATH + ".bak"))
+	var result: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary_path), ProjectSettings.globalize_path(SAVE_PATH))
+	if result == OK:
+		_set_message("WORLD SAVED  •  your frontier is safe.", 2.5)
+	else:
+		_set_message("SAVE FAILED  •  backup retained if available.", 3.0)
+
+func _load_game() -> void:
+	var data: Dictionary = _read_save(SAVE_PATH)
+	if data.is_empty():
+		data = _read_save(SAVE_PATH + ".bak")
+	if data.is_empty():
+		return
+	var version: int = int(data.get("version", 0))
+	if version != 1:
+		_set_message("A save from another game version was not loaded.", 3.0)
+		return
+	var saved_inventory: Variant = data.get("inventory", {})
+	if saved_inventory is Dictionary:
+		for key in saved_inventory:
+			inventory[str(key)] = int(saved_inventory[key])
+	world_time = float(data.get("world_time", world_time))
+	var pos: Variant = data.get("player_position", [])
+	if pos is Array and pos.size() == 3:
+		player.global_position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	var harvested: Variant = data.get("harvested", [])
+	if harvested is Array:
+		for value in harvested:
+			var world_id: String = str(value)
+			harvested_ids.append(world_id)
+			if resource_nodes.has(world_id):
+				var node: Node = resource_nodes[world_id] as Node
+				if is_instance_valid(node):
+					node.queue_free()
+				resource_nodes.erase(world_id)
+	var saved_fires: Variant = data.get("campfires", [])
+	if saved_fires is Array:
+		for coords in saved_fires:
+			if coords is Array and coords.size() == 3:
+				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				campfire_positions.append(point)
+				_create_campfire(point)
+	_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
+
+func _read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		return parsed
+	return {}
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inventory_open:
+		_toggle_inventory()

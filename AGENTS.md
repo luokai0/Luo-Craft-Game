@@ -1,12 +1,12 @@
-# Luo Craft Game — agent operating rules
+# Luo Craft Game agent rules
 
 ## Mandatory skill gate
-Before every game-development task, read the upstream router and the smallest relevant set of specialist skills from https://github.com/gamedev-skills/awesome-gamedev-agent-skills. The local mirror is under .agent-skills/upstream/ and its file map is .agent-skills/UPSTREAM.md.
+Before every game-development task, read the upstream router and the smallest relevant specialist skills from https://github.com/gamedev-skills/awesome-gamedev-agent-skills. Local mirror: `.agent-skills/upstream/`; file map: `.agent-skills/UPSTREAM.md`.
 
 1. Read the router first.
-2. Fingerprint the project and choose exactly one engine. This project uses Godot 4.7.x and GDScript unless a documented decision changes it.
-3. Classify the task, then read relevant specialist SKILL.md files in full before designing or changing code. Survival-crafting tasks require survival-crafting; touch HUD work requires game-ui-ux plus godot-ui-control; procedural worlds require procedural-gen; feel requires game-feel; persistence requires save-systems; profiling requires performance-optimization; 3D scene work requires godot-3d-essentials; Android packaging requires godot-export.
-4. If a skill is missing or freshness is uncertain, fetch the current upstream file before proceeding. Never claim to have read a skill that was not read.
+2. Fingerprint the project. `game/project.godot` pins Godot 4.7.2 and GDScript; do not switch engines without a documented decision.
+3. Classify the task and read relevant specialist SKILL.md files in full before designing or changing code. For survival crafting use `survival-crafting`; procedural world work use `procedural-gen`; game feel use `game-feel`; mobile UI use `game-ui-ux` and `godot-ui-control`; 3D scene work use `godot-3d-essentials`; physics use `godot-physics`; GDScript use `godot-gdscript`; Android packaging use `godot-export`; persistence use `save-systems`.
+4. If a required skill is missing or stale, fetch the current upstream file before proceeding. Never claim to have read a skill that was not read.
 5. In substantial task summaries, name the skills read and explain which decisions they informed.
 6. Route to the minimum relevant 2–4 skills; expand only when the task spans disciplines.
 
