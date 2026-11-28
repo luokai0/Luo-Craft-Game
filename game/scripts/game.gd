@@ -3,6 +3,11 @@ extends Node3D
 const WORLD_SEED: int = 734921
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
+const CRAFTING_RECIPES: Dictionary = {
+	"stone_axe": {"ingredients": {"wood": 3, "stone": 2}, "output": "axe", "station": "hand", "message": "STONE AXE CRAFTED  •  trees yield extra wood."},
+	"stone_pickaxe": {"ingredients": {"wood": 4, "stone": 4}, "output": "pickaxe", "station": "workbench", "message": "STONE PICKAXE CRAFTED  •  stone yields increased."},
+	"torch": {"ingredients": {"wood": 2, "fiber": 2}, "output": "torch", "station": "hand", "message": "FIELD TORCH CRAFTED  •  toggle it from the HUD."}
+}
 const WORLD_RADIUS: float = 92.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -30,7 +35,7 @@ var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
-var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0}
+var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0, "pickaxe": 0, "torch": 0}
 var hunger: float = 100.0
 var thirst: float = 100.0
 var health: float = 100.0
@@ -38,6 +43,8 @@ var stamina: float = 100.0
 var is_sprinting: bool = false
 var survival_ui_timer: float = 0.0
 var shelter_positions: Array[Vector3] = []
+var workbench_positions: Array[Vector3] = []
+var workbench_facings: Array[float] = []
 var survival_label: Label
 var world_time: float = 0.28
 var joystick_vector: Vector2 = Vector2.ZERO
@@ -546,6 +553,8 @@ func _update_world_ambience(delta: float) -> void:
 			light.light_energy = 1.05 + sin(wind_clock * 8.5 + float(i)) * 0.18
 		if is_instance_valid(flame):
 			flame.scale.y = 1.12 + sin(wind_clock * 9.0 + float(i) * 1.4) * 0.12
+	if is_instance_valid(torch_light) and torch_light.visible:
+		torch_light.light_energy = 1.75 + sin(wind_clock * 7.5) * 0.12
 
 func _create_player() -> void:
 	player = CharacterBody3D.new()
@@ -576,6 +585,15 @@ func _create_player() -> void:
 	head.material_override = _material(Color(0.85, 0.70, 0.54), 0.8)
 	head.position = Vector3(0.0, 1.82, 0.0)
 	player.add_child(head)
+	torch_light = OmniLight3D.new()
+	torch_light.name = "TorchLight"
+	torch_light.light_color = Color(1.0, 0.62, 0.28)
+	torch_light.light_energy = 1.8
+	torch_light.omni_range = 11.0
+	torch_light.shadow_enabled = false
+	torch_light.position = Vector3(0.0, 1.65, -0.42)
+	torch_light.visible = false
+	player.add_child(torch_light)
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
@@ -686,12 +704,14 @@ func _create_hud() -> void:
 	_add_hud_button("EAT BERRIES", Vector2(-174.0, -386.0), Callable(self, "_eat_berries"))
 	_add_hud_button("BUILD SHELTER", Vector2(-174.0, -446.0), Callable(self, "_build_shelter"))
 	_add_toggle_hud_button("SPRINT", Vector2(-174.0, -506.0), Callable(self, "_set_sprinting"))
+	_add_hud_button("BUILD BENCH", Vector2(-174.0, -566.0), Callable(self, "_build_workbench"))
+	torch_button = _add_toggle_hud_button("TORCH", Vector2(-174.0, -626.0), Callable(self, "_set_torch_enabled"))
 
 	inventory_panel = PanelContainer.new()
 	inventory_panel.name = "InventoryPanel"
 	inventory_panel.set_anchors_preset(Control.PRESET_CENTER)
-	inventory_panel.position = Vector2(-190.0, -170.0)
-	inventory_panel.size = Vector2(380.0, 340.0)
+	inventory_panel.position = Vector2(-210.0, -230.0)
+	inventory_panel.size = Vector2(420.0, 460.0)
 	inventory_panel.visible = false
 	inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	inventory_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.97)))
@@ -711,10 +731,20 @@ func _create_hud() -> void:
 	inventory_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.86))
 	inventory_box.add_child(inventory_label)
 	var craft_button: Button = Button.new()
-	craft_button.text = "CRAFT STONE AXE  •  3 WOOD + 2 STONE"
-	craft_button.custom_minimum_size = Vector2(330.0, 48.0)
+	craft_button.text = "STONE AXE  •  3 WOOD + 2 STONE"
+	craft_button.custom_minimum_size = Vector2(360.0, 44.0)
 	craft_button.pressed.connect(_craft_axe)
 	inventory_box.add_child(craft_button)
+	var pickaxe_button: Button = Button.new()
+	pickaxe_button.text = "STONE PICKAXE  •  4 WOOD + 4 STONE (BENCH)"
+	pickaxe_button.custom_minimum_size = Vector2(360.0, 44.0)
+	pickaxe_button.pressed.connect(_craft_pickaxe)
+	inventory_box.add_child(pickaxe_button)
+	var torch_craft_button: Button = Button.new()
+	torch_craft_button.text = "FIELD TORCH  •  2 WOOD + 2 FIBER"
+	torch_craft_button.custom_minimum_size = Vector2(360.0, 44.0)
+	torch_craft_button.pressed.connect(_craft_torch)
+	inventory_box.add_child(torch_craft_button)
 	var save_button: Button = Button.new()
 	save_button.text = "SAVE WORLD"
 	save_button.custom_minimum_size = Vector2(330.0, 44.0)
@@ -759,7 +789,7 @@ func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: C
 	button.pressed.connect(action)
 	hud.add_child(button)
 
-func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> void:
+func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> Button:
 	var button: Button = Button.new()
 	button.text = text_value
 	button.toggle_mode = true
@@ -773,6 +803,7 @@ func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, ac
 	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.35, 0.30, 0.12, 0.98), 12))
 	button.toggled.connect(action)
 	hud.add_child(button)
+	return button
 
 func _set_sprinting(enabled: bool) -> void:
 	is_sprinting = enabled
@@ -828,6 +859,8 @@ func _interact() -> void:
 	var amount: int = int(node.get_meta("resource_amount", 1))
 	if resource_type == "wood" and int(inventory.get("axe", 0)) > 0:
 		amount += 2
+	if resource_type == "stone" and int(inventory.get("pickaxe", 0)) > 0:
+		amount += 2
 	var label: String = resource_type.to_upper()
 	_add_item(resource_type, amount)
 	harvested_ids.append(world_id)
@@ -837,14 +870,46 @@ func _interact() -> void:
 	_update_inventory_text()
 
 func _craft_axe() -> void:
-	if int(inventory.get("wood", 0)) < 3 or int(inventory.get("stone", 0)) < 2:
-		_set_message("Stone axe needs 3 wood and 2 stone.", 2.4)
+	_craft_recipe("stone_axe")
+
+func _craft_pickaxe() -> void:
+	_craft_recipe("stone_pickaxe")
+
+func _craft_torch() -> void:
+	_craft_recipe("torch")
+
+func _craft_recipe(recipe_id: String) -> void:
+	var recipe: Dictionary = CRAFTING_RECIPES.get(recipe_id, {})
+	if recipe.is_empty():
+		_set_message("Unknown crafting recipe.", 1.8)
 		return
-	_consume_item("wood", 3)
-	_consume_item("stone", 2)
-	_add_item("axe", 1)
-	_set_message("STONE AXE CRAFTED  •  trees now yield extra wood.", 3.0)
+	var output_item: String = str(recipe.get("output", ""))
+	if int(inventory.get(output_item, 0)) > 0:
+		_set_message("You already crafted this tool.", 2.0)
+		return
+	if str(recipe.get("station", "hand")) == "workbench" and not _is_near_workbench():
+		_set_message("This recipe requires a nearby workbench.", 2.5)
+		return
+	var ingredients: Dictionary = recipe.get("ingredients", {})
+	for item_id in ingredients:
+		if int(inventory.get(str(item_id), 0)) < int(ingredients[item_id]):
+			_set_message("Missing ingredients for this recipe.", 2.0)
+			return
+	for item_id in ingredients:
+		_consume_item(str(item_id), int(ingredients[item_id]))
+	_add_item(output_item, int(recipe.get("amount", 1)))
+	_set_message(str(recipe.get("message", "CRAFTED.")), 3.0)
 	_update_inventory_text()
+
+func _set_torch_enabled(enabled: bool) -> void:
+	if int(inventory.get("torch", 0)) < 1:
+		if is_instance_valid(torch_button):
+			torch_button.set_pressed_no_signal(false)
+		if is_instance_valid(torch_light):
+			torch_light.visible = false
+		_set_message("Craft a field torch first: 2 wood + 2 fiber.", 2.2)
+		return
+	torch_light.visible = enabled
 
 func _eat_berries() -> void:
 	if int(inventory.get("berries", 0)) < 1:
@@ -921,6 +986,71 @@ func _build_shelter() -> void:
 	_set_message("FIELD SHELTER BUILT  •  rest here to recover energy.", 3.0)
 	_update_inventory_text()
 	_save_game()
+
+func _build_workbench() -> void:
+	if int(inventory.get("wood", 0)) < 8 or int(inventory.get("stone", 0)) < 5:
+		_set_message("Workbench needs 8 wood and 5 stone.", 2.4)
+		return
+	_consume_item("wood", 8)
+	_consume_item("stone", 5)
+	var forward: Vector3 = -player.global_basis.z
+	var place: Vector3 = player.global_position + forward * 3.6
+	place.y = _height_at(place.x, place.z)
+	var facing: float = player.rotation.y
+	workbench_positions.append(place)
+	workbench_facings.append(facing)
+	_create_workbench(place, facing)
+	_set_message("WORKBENCH BUILT  •  advanced tools can now be crafted nearby.", 3.0)
+	_update_inventory_text()
+	_save_game()
+
+func _is_near_workbench() -> bool:
+	if not is_instance_valid(player):
+		return false
+	for point in workbench_positions:
+		if player.global_position.distance_to(point) < 4.8:
+			return true
+	return false
+
+func _create_workbench(position_in_world: Vector3, facing: float) -> void:
+	var bench: Node3D = Node3D.new()
+	bench.name = "FieldWorkbench"
+	bench.position = position_in_world
+	bench.rotation.y = facing
+	var top: BoxMesh = BoxMesh.new()
+	top.size = Vector3(2.5, 0.22, 1.55)
+	_add_workbench_piece(bench, "WorkbenchTop", top, Vector3(0.0, 1.02, 0.0), trunk_material)
+	var leg: BoxMesh = BoxMesh.new()
+	leg.size = Vector3(0.18, 0.95, 0.18)
+	for x in [-1.05, 1.05]:
+		for z in [-0.60, 0.60]:
+			_add_workbench_piece(bench, "WorkbenchLeg", leg, Vector3(x, 0.48, z), trunk_material)
+	var lower_shelf: BoxMesh = BoxMesh.new()
+	lower_shelf.size = Vector3(2.0, 0.12, 1.15)
+	_add_workbench_piece(bench, "LowerShelf", lower_shelf, Vector3(0.0, 0.35, 0.0), leaf_material)
+	var backboard: BoxMesh = BoxMesh.new()
+	backboard.size = Vector3(2.2, 0.85, 0.12)
+	_add_workbench_piece(bench, "ToolBackboard", backboard, Vector3(0.0, 1.48, -0.67), trunk_material)
+	for i in range(3):
+		var tool: MeshInstance3D = MeshInstance3D.new()
+		var handle: CylinderMesh = CylinderMesh.new()
+		handle.top_radius = 0.035
+		handle.bottom_radius = 0.035
+		handle.height = 0.58
+		tool.mesh = handle
+		tool.material_override = deer_dark_material
+		tool.position = Vector3(-0.62 + float(i) * 0.62, 1.42, -0.56)
+		tool.rotation_degrees.z = 22.0
+		bench.add_child(tool)
+	world_root.add_child(bench)
+
+func _add_workbench_piece(parent: Node3D, piece_name: String, mesh: Mesh, piece_position: Vector3, material: Material) -> void:
+	var piece: MeshInstance3D = MeshInstance3D.new()
+	piece.name = piece_name
+	piece.mesh = mesh
+	piece.position = piece_position
+	piece.material_override = material
+	parent.add_child(piece)
 
 func _create_shelter(position_in_world: Vector3, facing: float) -> void:
 	var shelter: Node3D = Node3D.new()
@@ -1034,12 +1164,14 @@ func _consume_item(item_id: String, amount: int) -> bool:
 func _update_inventory_text() -> void:
 	if not is_instance_valid(inventory_label):
 		return
-	inventory_label.text = "WOOD       %03d\nSTONE      %03d\nFIBER      %03d\nBERRIES    %03d\nSTONE AXE  %s" % [
+	inventory_label.text = "WOOD          %03d\nSTONE         %03d\nFIBER         %03d\nBERRIES       %03d\nSTONE AXE     %s\nSTONE PICKAXE %s\nFIELD TORCH   %s" % [
 		int(inventory.get("wood", 0)),
 		int(inventory.get("stone", 0)),
 		int(inventory.get("fiber", 0)),
 		int(inventory.get("berries", 0)),
-		"OWNED" if int(inventory.get("axe", 0)) > 0 else "NOT CRAFTED"
+		"OWNED" if int(inventory.get("axe", 0)) > 0 else "NOT CRAFTED",
+		"OWNED" if int(inventory.get("pickaxe", 0)) > 0 else "NOT CRAFTED",
+		"OWNED" if int(inventory.get("torch", 0)) > 0 else "NOT CRAFTED"
 	]
 	status_label.text = "WOOD %d   STONE %d   FIBER %d" % [
 		int(inventory.get("wood", 0)),
@@ -1089,8 +1221,13 @@ func _save_game() -> void:
 	var shelters: Array = []
 	for point in shelter_positions:
 		shelters.append([point.x, point.y, point.z])
+	var workbenches: Array = []
+	for i in range(workbench_positions.size()):
+		var point: Vector3 = workbench_positions[i]
+		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
+		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 2,
+		"version": 3,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
@@ -1098,7 +1235,8 @@ func _save_game() -> void:
 		"world_time": world_time,
 		"harvested": harvested_ids.duplicate(),
 		"campfires": campfires,
-		"shelters": shelters
+		"shelters": shelters,
+		"workbenches": workbenches
 	}
 	var temporary_path: String = SAVE_PATH + ".tmp"
 	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
@@ -1124,7 +1262,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 2:
+	if version < 1 or version > 3:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})

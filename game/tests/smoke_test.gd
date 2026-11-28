@@ -49,13 +49,31 @@ func _run() -> void:
 		game.call("_build_shelter")
 		if game.get("shelter_positions").size() != 1:
 			failures.append("field shelter construction failed")
+		game.call("_add_item", "wood", 8)
+		game.call("_add_item", "stone", 5)
+		game.call("_build_workbench")
+		if game.get("workbench_positions").size() != 1:
+			failures.append("workbench construction failed")
+		game.call("_add_item", "wood", 4)
+		game.call("_add_item", "stone", 4)
+		game.call("_craft_pickaxe")
+		if int(game.get("inventory").get("pickaxe", 0)) != 1:
+			failures.append("workbench-gated pickaxe recipe failed")
+		game.call("_add_item", "wood", 2)
+		game.call("_add_item", "fiber", 2)
+		game.call("_craft_torch")
+		if int(game.get("inventory").get("torch", 0)) != 1:
+			failures.append("field torch recipe failed")
+		game.call("_set_torch_enabled", true)
+		if not bool(game.get("torch_light").visible):
+			failures.append("torch light did not equip")
 	else:
 		failures.append("inventory API missing")
 	game.call("_save_game")
 	if not FileAccess.file_exists("user://luo_craft_save.json"):
 		failures.append("save file was not written")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 2:
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 3:
 		failures.append("version 2 save data was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

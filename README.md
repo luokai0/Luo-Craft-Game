@@ -13,7 +13,8 @@ Current playable slice: **Mosslight Valley**
 - Five roaming deer with simple flee/wander AI and wind-driven tree/campfire motion.
 - Procedurally shaped valley terrain with a river, forest, stone deposits and forage.
 - Resource gathering for wood, stone, fiber and edible berries.
-- Inventory, stone-axe crafting, campfire building and a modular field shelter.
+- Data-driven recipes for a stone axe, workbench-gated stone pickaxe and field torch.
+- Workbench, campfire and modular field shelter construction; stone tools improve gathering.
 - Hunger, thirst, health and stamina survival loop; eat berries and drink from the river.
 - Sprinting, shelter rest recovery and campfire healing.
 - Day/night lighting cycle.
@@ -42,6 +43,9 @@ The project uses the Compatibility renderer for broader Android device coverage.
 | Eat berries | EAT BERRIES | HUD button |
 | Drink river water | ACTION near river | HUD button |
 | Build field shelter | BUILD SHELTER | HUD button |
+| Build workbench | BUILD BENCH | HUD button |
+| Craft tools | Inventory → recipe buttons | Inventory → recipe buttons |
+| Toggle torch | TORCH toggle (after crafting) | TORCH toggle (after crafting) |
 | Sprint | SPRINT toggle | Hold Shift |
 | Build campfire | BUILD FIRE | HUD button |
 | Inventory | BAG | I |
