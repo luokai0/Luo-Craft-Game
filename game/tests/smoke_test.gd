@@ -72,13 +72,34 @@ func _run() -> void:
 		game.call("_set_torch_enabled", true)
 		if not bool(game.get("torch_light").visible):
 			failures.append("torch light did not equip")
+		var resource_map: Dictionary = game.get("resource_nodes")
+		var resource_keys: Array = resource_map.keys()
+		if not resource_keys.is_empty():
+			var resource_id: String = str(resource_keys[0])
+			var resource_node: Node3D = resource_map[resource_id] as Node3D
+			var resource_kind: String = str(resource_node.get_meta("resource_type"))
+			var resource_amount: int = int(resource_node.get_meta("resource_amount"))
+			var resource_position: Vector3 = resource_node.position
+			resource_node.queue_free()
+			resource_map.erase(resource_id)
+			game.get("harvested_ids").append(resource_id)
+			game.get("regrowth_data")[resource_id] = {
+				"type": resource_kind,
+				"position": [resource_position.x, resource_position.y, resource_position.z],
+				"amount": resource_amount,
+				"remaining": 0.01
+			}
+			game.get("regrowth_timers")[resource_id] = 0.01
+			game.call("_update_resource_regrowth", 0.1)
+			if not resource_map.has(resource_id):
+				failures.append("resource regrowth did not restore a harvested node")
 	else:
 		failures.append("inventory API missing")
 	game.call("_save_game")
 	if not FileAccess.file_exists("user://luo_craft_save.json"):
 		failures.append("save file was not written")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 3:
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 4:
 		failures.append("version 2 save data was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

@@ -13,7 +13,7 @@ Current playable slice: **Mosslight Valley**
 - Five roaming deer with simple flee/wander AI and wind-driven tree/campfire motion.
 - Seeded valley terrain with vertex-color elevation variation, a curved river mesh, instanced meadow grass, forest, stone deposits and forage.
 - Dynamic dawn/day/dusk/night sky, ambient light and fog color.
-- Resource gathering for wood, stone, fiber and edible berries.
+- Resource gathering for wood, stone, fiber and edible berries, with timed biome regrowth after harvesting.
 - Data-driven recipes for a stone axe, workbench-gated stone pickaxe and field torch.
 - Workbench, campfire and modular field shelter construction; stone tools improve gathering.
 - Hunger, thirst, health and stamina survival loop; eat berries and drink from the river.

@@ -33,6 +33,8 @@ var message_label: Label
 var torch_light: OmniLight3D
 var torch_button: Button
 var resource_nodes: Dictionary = {}
+var regrowth_data: Dictionary = {}
+var regrowth_timers: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
 var tree_crowns: Array[MeshInstance3D] = []
 var campfire_lights: Array[OmniLight3D] = []
@@ -98,6 +100,7 @@ func _process(delta: float) -> void:
 	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
 	_update_day_cycle()
 	_update_survival(delta)
+	_update_resource_regrowth(delta)
 	_update_wildlife(delta)
 	_update_world_ambience(delta)
 	if message_seconds > 0.0:
@@ -921,6 +924,16 @@ func _interact() -> void:
 		amount += 2
 	var label: String = resource_type.to_upper()
 	_add_item(resource_type, amount)
+	var base_amount: int = int(node.get_meta("resource_amount", 1))
+	var resource_position: Vector3 = node.position
+	var regrow_seconds: float = _regrowth_duration(resource_type)
+	regrowth_data[world_id] = {
+		"type": resource_type,
+		"position": [resource_position.x, resource_position.y, resource_position.z],
+		"amount": base_amount,
+		"remaining": regrow_seconds
+	}
+	regrowth_timers[world_id] = regrow_seconds
 	harvested_ids.append(world_id)
 	resource_nodes.erase(world_id)
 	node.queue_free()
@@ -1250,6 +1263,62 @@ func _update_target_hint() -> void:
 	else:
 		target_label.text = "JOYSTICK / WASD  •  ACTION TO GATHER"
 
+func _regrowth_duration(resource_type: String) -> float:
+	match resource_type:
+		"wood":
+			return 420.0
+		"stone":
+			return 600.0
+		"berries":
+			return 150.0
+		"fiber":
+			return 210.0
+	return 240.0
+
+func _update_resource_regrowth(delta: float) -> void:
+	if regrowth_timers.is_empty():
+		return
+	var ids: Array = regrowth_timers.keys()
+	for id_value in ids:
+		var world_id: String = str(id_value)
+		var remaining: float = float(regrowth_timers.get(world_id, 0.0)) - delta
+		if remaining <= 0.0:
+			_regrow_resource(world_id)
+		else:
+			regrowth_timers[world_id] = remaining
+			var data: Dictionary = regrowth_data.get(world_id, {})
+			data["remaining"] = remaining
+			regrowth_data[world_id] = data
+
+func _regrow_resource(world_id: String) -> void:
+	var data: Dictionary = regrowth_data.get(world_id, {})
+	var coords: Variant = data.get("position", [])
+	if not coords is Array or coords.size() != 3:
+		regrowth_timers.erase(world_id)
+		regrowth_data.erase(world_id)
+		harvested_ids.erase(world_id)
+		return
+	var x: float = float(coords[0])
+	var z: float = float(coords[2])
+	var resource_type: String = str(data.get("type", ""))
+	match resource_type:
+		"wood":
+			_create_tree(x, z, world_id)
+		"stone":
+			_create_rock(x, z, world_id)
+		"fiber", "berries":
+			_create_plant(x, z, world_id, resource_type)
+		_:
+			regrowth_timers.erase(world_id)
+			regrowth_data.erase(world_id)
+			harvested_ids.erase(world_id)
+			return
+	regrowth_timers.erase(world_id)
+	regrowth_data.erase(world_id)
+	harvested_ids.erase(world_id)
+	if is_instance_valid(player) and player.global_position.distance_to(Vector3(x, _height_at(x, z), z)) < 18.0:
+		_set_message("THE VALLEY IS HEALING  •  a resource has grown back nearby.", 2.4)
+
 func _update_day_cycle() -> void:
 	var angle: float = world_time * TAU
 	sun.rotation_degrees = Vector3(-90.0 + world_time * 360.0, -28.0, 0.0)
@@ -1293,7 +1362,7 @@ func _save_game() -> void:
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 3,
+		"version": 4,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
@@ -1302,7 +1371,9 @@ func _save_game() -> void:
 		"harvested": harvested_ids.duplicate(),
 		"campfires": campfires,
 		"shelters": shelters,
-		"workbenches": workbenches
+		"workbenches": workbenches,
+		"regrowth_data": regrowth_data.duplicate(true),
+		"regrowth_timers": regrowth_timers.duplicate(true)
 	}
 	var temporary_path: String = SAVE_PATH + ".tmp"
 	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
@@ -1328,7 +1399,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 3:
+	if version < 1 or version > 4:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -1345,6 +1416,12 @@ func _load_game() -> void:
 	var pos: Variant = data.get("player_position", [])
 	if pos is Array and pos.size() == 3:
 		player.global_position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	var saved_regrowth_data: Variant = data.get("regrowth_data", {})
+	if saved_regrowth_data is Dictionary:
+		regrowth_data = saved_regrowth_data.duplicate(true)
+	var saved_regrowth_timers: Variant = data.get("regrowth_timers", {})
+	if saved_regrowth_timers is Dictionary:
+		regrowth_timers = saved_regrowth_timers.duplicate(true)
 	var harvested: Variant = data.get("harvested", [])
 	if harvested is Array:
 		for value in harvested:
@@ -1355,6 +1432,9 @@ func _load_game() -> void:
 				if is_instance_valid(node):
 					node.queue_free()
 				resource_nodes.erase(world_id)
+			if regrowth_data.has(world_id) and not regrowth_timers.has(world_id):
+				var regrowth_entry: Dictionary = regrowth_data[world_id]
+				regrowth_timers[world_id] = float(regrowth_entry.get("remaining", _regrowth_duration(str(regrowth_entry.get("type", "")))))
 	var saved_fires: Variant = data.get("campfires", [])
 	if saved_fires is Array:
 		for coords in saved_fires:
