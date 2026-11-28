@@ -102,8 +102,19 @@ jobs:
         working-directory: game
         run: |
           set -euo pipefail
-          sed -i "s/^version\\/code=.*/version\\/code=${GITHUB_RUN_NUMBER}/" export_presets.cfg
-          sed -i "s/^version\\/name=.*/version\\/name=\\"0.1.${GITHUB_RUN_NUMBER}\\"/" export_presets.cfg
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          preset = Path("export_presets.cfg")
+          content = preset.read_text()
+          run_number = os.environ["GITHUB_RUN_NUMBER"]
+          content, code_count = re.subn(r"(?m)^version/code=.*$", f"version/code={run_number}", content, count=1)
+          content, name_count = re.subn(r'(?m)^version/name=.*$', f'version/name="0.1.{run_number}"', content, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not update Android version metadata in export_presets.cfg")
+          preset.write_text(content)
+          PY
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="androiddebugkey"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="android"
