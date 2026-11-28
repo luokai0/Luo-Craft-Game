@@ -1,3 +1,4 @@
+class_name CraftingRecipe
 extends Resource
 
 @export var recipe_id: StringName = &""

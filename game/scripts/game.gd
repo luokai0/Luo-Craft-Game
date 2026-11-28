@@ -3,7 +3,6 @@ extends Node3D
 const WORLD_SEED: int = 734921
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
-const CraftingRecipeScript = preload("res://scripts/data/crafting_recipe.gd")
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
 const CRAFTING_RECIPES: Dictionary = {
 	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
@@ -952,7 +951,7 @@ func _craft_torch() -> void:
 	_craft_recipe("torch")
 
 func _craft_recipe(recipe_id: String) -> void:
-	var recipe: Resource = CRAFTING_RECIPES.get(recipe_id) as Resource
+	var recipe: CraftingRecipe = CRAFTING_RECIPES.get(recipe_id) as CraftingRecipe
 	if recipe == null:
 		_set_message("Unknown crafting recipe.", 1.8)
 		return
