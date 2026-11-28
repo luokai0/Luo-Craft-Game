@@ -21,3 +21,10 @@ Read `.agent-skills/upstream/router/SKILL.md` at the start of a game-development
 - `skills/godot/godot-export/SKILL.md`
 
 This is a pinned snapshot. Refresh from the canonical source when freshness is uncertain. Do not summarize or silently truncate upstream skills; preserve attribution and Apache-2.0 terms.
+
+Additional full specialist mirrors for camera, wildlife AI and mobile optimization:
+- `skills/disciplines/camera-systems/SKILL.md`
+- `skills/disciplines/game-ai/SKILL.md`
+- `skills/disciplines/performance-optimization/SKILL.md`
+- `skills/godot/godot-physics/SKILL.md`
+- `skills/godot/godot-3d-essentials/SKILL.md`
