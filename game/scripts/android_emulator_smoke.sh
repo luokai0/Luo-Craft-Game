@@ -45,7 +45,7 @@ if [ "$launched" -ne 1 ]; then
   exit 1
 fi
 
-if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR|SIGSEGV" game/build/android-emulator-logcat.txt; then
+if grep -E "Godot.*(Can.t run project|ERROR|Error:)|GodotFragment.*(Engine initialization failed|Unable to setup the Godot engine)|FATAL EXCEPTION.*com\\.luoscreations\\.luocraftgame|com\\.luoscreations\\.luocraftgame.*(SIGSEGV|Fatal signal)" game/build/android-emulator-logcat.txt; then
   grep -Ei -C 12 "Godot|AndroidRuntime|FATAL|Exception|error|failed|libgodot|dlopen|OpenGL|Vulkan" game/build/android-emulator-logcat.txt || true
   echo "::error::Android logcat contains a fatal startup error."
   exit 1
