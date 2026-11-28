@@ -2,7 +2,6 @@
 ; Luo Craft Game — Android-first 3D survival crafting adventure.
 config_version=5
 
-[application]
 config/name="Luo Craft Game"
 config/description="Aetherwild: The Living Frontier — explore, gather, craft, and build in Mosslight Valley."
 run/main_scene="res://scenes/main.tscn"

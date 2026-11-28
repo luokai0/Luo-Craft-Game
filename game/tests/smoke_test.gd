@@ -21,8 +21,8 @@ func _run() -> void:
 		failures.append("player was not created")
 	if game.get_tree().get_nodes_in_group("harvestable").size() < 60:
 		failures.append("resource population is unexpectedly small")
-	if game.get_node_or_null("MobileHUD") != null:
-		failures.append("HUD should be under the CanvasLayer")
+	if game.get_node_or_null("HUDLayer/MobileHUD") == null:
+		failures.append("mobile HUD is missing from its CanvasLayer")
 	if game.get_node_or_null("World/Player/CameraPivot/ThirdPersonCamera") == null:
 		failures.append("third-person camera is missing")
 	if game.has_method("_add_item"):
@@ -31,6 +31,9 @@ func _run() -> void:
 			failures.append("inventory add failed")
 	else:
 		failures.append("inventory API missing")
+	game.call("_save_game")
+	if not FileAccess.file_exists("user://luo_craft_save.json"):
+		failures.append("save file was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")
 		quit(0)

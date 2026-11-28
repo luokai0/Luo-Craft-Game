@@ -419,6 +419,7 @@ func _create_player() -> void:
 
 func _create_hud() -> void:
 	ui_layer = CanvasLayer.new()
+	ui_layer.name = "HUDLayer"
 	ui_layer.layer = 10
 	add_child(ui_layer)
 	hud = Control.new()
@@ -710,7 +711,6 @@ func _update_inventory_text() -> void:
 func _update_target_hint() -> void:
 	if not is_instance_valid(interaction_ray) or is_inventory_open:
 		return
-	interaction_ray.force_raycast_update()
 	if interaction_ray.is_colliding():
 		var target: Object = interaction_ray.get_collider()
 		if target is Node and target.has_meta("resource_type"):
