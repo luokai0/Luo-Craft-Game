@@ -25,6 +25,14 @@ var resource_nodes: Dictionary = {}
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0}
+var hunger: float = 100.0
+var thirst: float = 100.0
+var health: float = 100.0
+var stamina: float = 100.0
+var is_sprinting: bool = false
+var survival_ui_timer: float = 0.0
+var shelter_positions: Array[Vector3] = []
+var survival_label: Label
 var world_time: float = 0.28
 var joystick_vector: Vector2 = Vector2.ZERO
 var active_joystick_touch: int = -1
@@ -40,6 +48,7 @@ var trunk_material: StandardMaterial3D
 var leaf_material: StandardMaterial3D
 var rock_material: StandardMaterial3D
 var plant_material: StandardMaterial3D
+var berry_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
@@ -65,6 +74,7 @@ func _process(delta: float) -> void:
 		return
 	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
 	_update_day_cycle()
+	_update_survival(delta)
 	if message_seconds > 0.0:
 		message_seconds -= delta
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
@@ -84,6 +94,13 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		input_vector.y += 1.0
 	input_vector = input_vector.limit_length(1.0)
+	var current_speed: float = move_speed
+	if is_sprinting and input_vector.length() > 0.1 and stamina > 0.5:
+		current_speed = 8.2
+		stamina = maxf(0.0, stamina - 22.0 * delta)
+	else:
+		var stamina_recovery: float = 18.0 if _is_inside_shelter() else 13.0
+		stamina = minf(100.0, stamina + stamina_recovery * delta)
 	var forward: Vector3 = -camera_pivot.global_basis.z
 	var right: Vector3 = camera_pivot.global_basis.x
 	forward.y = 0.0
@@ -92,12 +109,12 @@ func _physics_process(delta: float) -> void:
 	right = right.normalized()
 	var direction: Vector3 = (right * input_vector.x + forward * -input_vector.y).normalized()
 	if direction.length_squared() > 0.001:
-		player.velocity.x = direction.x * move_speed
-		player.velocity.z = direction.z * move_speed
+		player.velocity.x = direction.x * current_speed
+		player.velocity.z = direction.z * current_speed
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
 	else:
-		player.velocity.x = move_toward(player.velocity.x, 0.0, move_speed * 5.0 * delta)
-		player.velocity.z = move_toward(player.velocity.z, 0.0, move_speed * 5.0 * delta)
+		player.velocity.x = move_toward(player.velocity.x, 0.0, current_speed * 5.0 * delta)
+		player.velocity.z = move_toward(player.velocity.z, 0.0, current_speed * 5.0 * delta)
 	if not player.is_on_floor():
 		player.velocity.y -= 19.0 * delta
 	else:
@@ -146,6 +163,7 @@ func _create_materials() -> void:
 	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
 	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
 	plant_material = _material(Color(0.48, 0.62, 0.30), 0.9)
+	berry_material = _material(Color(0.68, 0.12, 0.20), 0.34)
 	water_material = _material(Color(0.12, 0.39, 0.48, 0.78), 0.25)
 	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
@@ -255,10 +273,11 @@ func _scatter_resources() -> void:
 		var point: Vector2 = _random_world_point(8.0, 82.0)
 		id_counter += 1
 		_create_rock(point.x, point.y, "rock_%03d" % id_counter)
-	for i in range(28):
+	for i in range(36):
 		var point: Vector2 = _random_world_point(5.0, 78.0)
 		id_counter += 1
-		_create_plant(point.x, point.y, "plant_%03d" % id_counter)
+		var plant_type: String = "berries" if i % 3 == 0 else "fiber"
+		_create_plant(point.x, point.y, "plant_%03d" % id_counter, plant_type)
 
 func _random_world_point(min_distance: float, max_distance: float) -> Vector2:
 	for attempt in range(50):
@@ -341,13 +360,13 @@ func _create_rock(x: float, z: float, world_id: String) -> void:
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
-func _create_plant(x: float, z: float, world_id: String) -> void:
+func _create_plant(x: float, z: float, world_id: String, resource_type: String) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = world_id
 	body.position = Vector3(x, _height_at(x, z), z)
 	body.set_meta("world_id", world_id)
-	body.set_meta("resource_type", "fiber")
-	body.set_meta("resource_amount", 2)
+	body.set_meta("resource_type", resource_type)
+	body.set_meta("resource_amount", 3 if resource_type == "berries" else 2)
 	body.add_to_group("harvestable")
 	var collision: CollisionShape3D = CollisionShape3D.new()
 	var shape: SphereShape3D = SphereShape3D.new()
@@ -365,6 +384,17 @@ func _create_plant(x: float, z: float, world_id: String) -> void:
 		leaf.position = Vector3(float(i - 1) * 0.18, 0.32 + float(i % 2) * 0.12, 0.0)
 		leaf.scale = Vector3(0.55, 1.0, 0.65)
 		body.add_child(leaf)
+	if resource_type == "berries":
+		for i in range(4):
+			var berry: MeshInstance3D = MeshInstance3D.new()
+			var berry_mesh: SphereMesh = SphereMesh.new()
+			berry_mesh.radius = 0.105
+			berry_mesh.height = 0.19
+			berry.mesh = berry_mesh
+			berry.material_override = berry_material
+			var berry_angle: float = TAU * float(i) / 4.0
+			berry.position = Vector3(cos(berry_angle) * 0.19, 0.48 + float(i % 2) * 0.10, sin(berry_angle) * 0.19)
+			body.add_child(berry)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
@@ -430,7 +460,7 @@ func _create_hud() -> void:
 
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.position = Vector2(22.0, 18.0)
-	top_panel.custom_minimum_size = Vector2(300.0, 96.0)
+	top_panel.custom_minimum_size = Vector2(340.0, 126.0)
 	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.065, 0.88)))
 	hud.add_child(top_panel)
 	var top_box: VBoxContainer = VBoxContainer.new()
@@ -451,6 +481,11 @@ func _create_hud() -> void:
 	status_label.add_theme_font_size_override("font_size", 13)
 	status_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.62))
 	top_box.add_child(status_label)
+	survival_label = Label.new()
+	survival_label.text = "HEALTH 100  FOOD 100  WATER 100  ENERGY 100"
+	survival_label.add_theme_font_size_override("font_size", 12)
+	survival_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.75))
+	top_box.add_child(survival_label)
 
 	message_label = Label.new()
 	message_label.position = Vector2(22.0, 126.0)
@@ -489,6 +524,9 @@ func _create_hud() -> void:
 	_add_hud_button("CRAFT", Vector2(-174.0, -206.0), Callable(self, "_craft_axe"))
 	_add_hud_button("BUILD FIRE", Vector2(-174.0, -266.0), Callable(self, "_build_campfire"))
 	_add_hud_button("BAG", Vector2(-174.0, -326.0), Callable(self, "_toggle_inventory"))
+	_add_hud_button("EAT BERRIES", Vector2(-174.0, -386.0), Callable(self, "_eat_berries"))
+	_add_hud_button("BUILD SHELTER", Vector2(-174.0, -446.0), Callable(self, "_build_shelter"))
+	_add_toggle_hud_button("SPRINT", Vector2(-174.0, -506.0), Callable(self, "_set_sprinting"))
 
 	inventory_panel = PanelContainer.new()
 	inventory_panel.name = "InventoryPanel"
@@ -562,6 +600,24 @@ func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: C
 	button.pressed.connect(action)
 	hud.add_child(button)
 
+func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> void:
+	var button: Button = Button.new()
+	button.text = text_value
+	button.toggle_mode = true
+	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	button.position = bottom_right_offset
+	button.size = Vector2(154.0, 50.0)
+	button.custom_minimum_size = Vector2(154.0, 50.0)
+	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.76))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.91), 12))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.35, 0.30, 0.12, 0.98), 12))
+	button.toggled.connect(action)
+	hud.add_child(button)
+
+func _set_sprinting(enabled: bool) -> void:
+	is_sprinting = enabled
+
 func _set_joystick(position_on_screen: Vector2) -> void:
 	var base: Control = hud.get_node_or_null("JoystickBase") as Control
 	if base == null:
@@ -584,13 +640,21 @@ func _rotate_camera(relative: Vector2) -> void:
 	camera.rotation_degrees.x = clampf(camera.rotation_degrees.x - relative.y * 0.16, -48.0, 8.0)
 
 func _jump() -> void:
-	if is_instance_valid(player) and player.is_on_floor():
-		player.velocity.y = 7.0
+	if not is_instance_valid(player) or not player.is_on_floor():
+		return
+	if stamina < 10.0:
+		_set_message("Too exhausted to jump. Catch your breath.", 1.8)
+		return
+	stamina -= 10.0
+	player.velocity.y = 7.0
 
 func _interact() -> void:
 	interaction_ray.force_raycast_update()
 	if not interaction_ray.is_colliding():
-		_set_message("Nothing in reach. Look toward a tree, stone, or plant.", 2.0)
+		if _is_near_water():
+			_drink_water()
+		else:
+			_set_message("Nothing in reach. Gather resources or find the river.", 2.0)
 		return
 	var target: Object = interaction_ray.get_collider()
 	if not target is Node3D or not target.has_meta("resource_type"):
@@ -619,6 +683,117 @@ func _craft_axe() -> void:
 	_add_item("axe", 1)
 	_set_message("STONE AXE CRAFTED  •  trees now yield extra wood.", 3.0)
 	_update_inventory_text()
+
+func _eat_berries() -> void:
+	if int(inventory.get("berries", 0)) < 1:
+		_set_message("No berries in your pack. Forage the red berry bushes.", 2.0)
+		return
+	_consume_item("berries", 1)
+	hunger = minf(100.0, hunger + 30.0)
+	thirst = minf(100.0, thirst + 5.0)
+	_set_message("WILD BERRIES EATEN  •  hunger restored.", 2.0)
+	_update_inventory_text()
+
+func _drink_water() -> void:
+	if not _is_near_water():
+		_set_message("Move closer to the river to drink.", 2.0)
+		return
+	thirst = minf(100.0, thirst + 38.0)
+	_set_message("FRESH RIVER WATER  •  thirst restored.", 2.0)
+
+func _is_near_water() -> bool:
+	if not is_instance_valid(player):
+		return false
+	return absf(player.global_position.x - 20.0) < 5.2 and absf(player.global_position.z) < 88.0
+
+func _is_near_campfire() -> bool:
+	if not is_instance_valid(player):
+		return false
+	for point in campfire_positions:
+		if player.global_position.distance_to(point) < 5.5:
+			return true
+	return false
+
+func _is_inside_shelter() -> bool:
+	if not is_instance_valid(player):
+		return false
+	for point in shelter_positions:
+		if player.global_position.distance_to(point) < 4.2:
+			return true
+	return false
+
+func _update_survival(delta: float) -> void:
+	hunger = maxf(0.0, hunger - 0.07 * delta)
+	thirst = maxf(0.0, thirst - 0.11 * delta)
+	if hunger <= 0.0:
+		health = maxf(0.0, health - 0.22 * delta)
+	if thirst <= 0.0:
+		health = maxf(0.0, health - 0.48 * delta)
+	if _is_near_campfire() and hunger > 15.0 and thirst > 15.0:
+		health = minf(100.0, health + 0.10 * delta)
+	if health <= 0.0:
+		player.global_position = Vector3(0.0, _height_at(0.0, 0.0) + 1.2, 0.0)
+		health = 65.0
+		hunger = maxf(hunger, 35.0)
+		thirst = maxf(thirst, 35.0)
+		stamina = 100.0
+		_set_message("YOU RECOVERED AT THE TRAIL SHELTER  •  keep an eye on your needs.", 4.0)
+	survival_ui_timer += delta
+	if survival_ui_timer >= 0.35 and is_instance_valid(survival_label):
+		survival_ui_timer = 0.0
+		survival_label.text = "HP %d   FOOD %d   WATER %d   ENERGY %d" % [
+			int(round(health)), int(round(hunger)), int(round(thirst)), int(round(stamina))
+		]
+
+func _build_shelter() -> void:
+	if int(inventory.get("wood", 0)) < 12 or int(inventory.get("fiber", 0)) < 8:
+		_set_message("Field shelter needs 12 wood and 8 fiber.", 2.5)
+		return
+	_consume_item("wood", 12)
+	_consume_item("fiber", 8)
+	var forward: Vector3 = -player.global_basis.z
+	var place: Vector3 = player.global_position + forward * 4.4
+	place.y = _height_at(place.x, place.z)
+	shelter_positions.append(place)
+	_create_shelter(place, player.rotation.y)
+	_set_message("FIELD SHELTER BUILT  •  rest here to recover energy.", 3.0)
+	_update_inventory_text()
+	_save_game()
+
+func _create_shelter(position_in_world: Vector3, facing: float) -> void:
+	var shelter: Node3D = Node3D.new()
+	shelter.name = "FieldShelter"
+	shelter.position = position_in_world
+	shelter.rotation.y = facing
+	var floor_mesh: BoxMesh = BoxMesh.new()
+	floor_mesh.size = Vector3(4.2, 0.20, 4.2)
+	_add_shelter_piece(shelter, "RaisedFloor", floor_mesh, Vector3(0.0, 0.12, 0.0), trunk_material)
+	var wall_mesh: BoxMesh = BoxMesh.new()
+	wall_mesh.size = Vector3(3.9, 2.15, 0.16)
+	_add_shelter_piece(shelter, "BackWall", wall_mesh, Vector3(0.0, 1.22, -1.95), trunk_material)
+	var side_mesh: BoxMesh = BoxMesh.new()
+	side_mesh.size = Vector3(0.16, 2.15, 3.9)
+	_add_shelter_piece(shelter, "LeftWall", side_mesh, Vector3(-1.95, 1.22, 0.0), trunk_material)
+	_add_shelter_piece(shelter, "RightWall", side_mesh, Vector3(1.95, 1.22, 0.0), trunk_material)
+	var post_mesh: CylinderMesh = CylinderMesh.new()
+	post_mesh.top_radius = 0.12
+	post_mesh.bottom_radius = 0.16
+	post_mesh.height = 2.8
+	for x in [-1.95, 1.95]:
+		for z in [-1.95, 1.95]:
+			_add_shelter_piece(shelter, "SupportPost", post_mesh, Vector3(x, 1.42, z), trunk_material)
+	var roof_mesh: BoxMesh = BoxMesh.new()
+	roof_mesh.size = Vector3(4.65, 0.24, 4.65)
+	_add_shelter_piece(shelter, "Roof", roof_mesh, Vector3(0.0, 2.72, 0.0), leaf_material)
+	world_root.add_child(shelter)
+
+func _add_shelter_piece(parent: Node3D, piece_name: String, mesh: Mesh, piece_position: Vector3, material: Material) -> void:
+	var piece: MeshInstance3D = MeshInstance3D.new()
+	piece.name = piece_name
+	piece.mesh = mesh
+	piece.position = piece_position
+	piece.material_override = material
+	parent.add_child(piece)
 
 func _build_campfire() -> void:
 	if int(inventory.get("wood", 0)) < 4 or int(inventory.get("stone", 0)) < 2:
@@ -716,7 +891,10 @@ func _update_target_hint() -> void:
 		if target is Node and target.has_meta("resource_type"):
 			target_label.text = "ACTION  •  GATHER " + str(target.get_meta("resource_type")).to_upper()
 			return
-	target_label.text = "WASD / JOYSTICK  •  E / ACTION TO GATHER"
+	if _is_near_water():
+		target_label.text = "ACTION  •  DRINK FRESH RIVER WATER"
+	else:
+		target_label.text = "JOYSTICK / WASD  •  ACTION TO GATHER"
 
 func _update_day_cycle() -> void:
 	var angle: float = world_time * TAU
@@ -744,14 +922,19 @@ func _save_game() -> void:
 	var campfires: Array = []
 	for point in campfire_positions:
 		campfires.append([point.x, point.y, point.z])
+	var shelters: Array = []
+	for point in shelter_positions:
+		shelters.append([point.x, point.y, point.z])
 	var payload: Dictionary = {
-		"version": 1,
+		"version": 2,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
+		"survival": {"hunger": hunger, "thirst": thirst, "health": health, "stamina": stamina},
 		"world_time": world_time,
 		"harvested": harvested_ids.duplicate(),
-		"campfires": campfires
+		"campfires": campfires,
+		"shelters": shelters
 	}
 	var temporary_path: String = SAVE_PATH + ".tmp"
 	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
@@ -777,7 +960,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version != 1:
+	if version < 1 or version > 2:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -785,6 +968,12 @@ func _load_game() -> void:
 		for key in saved_inventory:
 			inventory[str(key)] = int(saved_inventory[key])
 	world_time = float(data.get("world_time", world_time))
+	var survival: Variant = data.get("survival", {})
+	if survival is Dictionary:
+		hunger = clampf(float(survival.get("hunger", hunger)), 0.0, 100.0)
+		thirst = clampf(float(survival.get("thirst", thirst)), 0.0, 100.0)
+		health = clampf(float(survival.get("health", health)), 0.0, 100.0)
+		stamina = clampf(float(survival.get("stamina", stamina)), 0.0, 100.0)
 	var pos: Variant = data.get("player_position", [])
 	if pos is Array and pos.size() == 3:
 		player.global_position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))

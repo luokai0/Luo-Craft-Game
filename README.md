@@ -11,8 +11,10 @@ Current playable slice: **Mosslight Valley**
 
 - Third-person character controller, orbit camera and touch joystick.
 - Procedurally shaped valley terrain with a river, forest, stone deposits and forage.
-- Resource gathering for wood, stone and fiber.
-- Inventory, stone-axe crafting and campfire building.
+- Resource gathering for wood, stone, fiber and edible berries.
+- Inventory, stone-axe crafting, campfire building and a modular field shelter.
+- Hunger, thirst, health and stamina survival loop; eat berries and drink from the river.
+- Sprinting, shelter rest recovery and campfire healing.
 - Day/night lighting cycle.
 - Local versioned save data with a temporary write and backup fallback.
 - Mobile HUD plus keyboard/mouse development controls.
@@ -36,6 +38,10 @@ The project uses the Compatibility renderer for broader Android device coverage.
 | Gather / use | ACTION | E |
 | Jump | JUMP | Space |
 | Craft stone axe | CRAFT | HUD button |
+| Eat berries | EAT BERRIES | HUD button |
+| Drink river water | ACTION near river | HUD button |
+| Build field shelter | BUILD SHELTER | HUD button |
+| Sprint | Hold SPRINT toggle | Shift (future input binding) |
 | Build campfire | BUILD FIRE | HUD button |
 | Inventory | BAG | I |
 | Save | Inventory → SAVE WORLD | F5 |

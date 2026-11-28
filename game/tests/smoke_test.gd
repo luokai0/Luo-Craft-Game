@@ -27,13 +27,34 @@ func _run() -> void:
 		failures.append("third-person camera is missing")
 	if game.has_method("_add_item"):
 		game.call("_add_item", "wood", 3)
-		if int(game.get("inventory").get("wood", 0)) < 3:
-			failures.append("inventory add failed")
+		game.call("_add_item", "stone", 2)
+		game.call("_craft_axe")
+		if int(game.get("inventory").get("axe", 0)) != 1:
+			failures.append("stone axe crafting failed")
+		game.call("_add_item", "berries", 1)
+		game.set("hunger", 40.0)
+		game.call("_eat_berries")
+		if float(game.get("hunger")) <= 40.0:
+			failures.append("berry eating did not restore hunger")
+		var player: Node3D = game.get_node("World/Player") as Node3D
+		player.global_position = Vector3(20.0, 2.0, 0.0)
+		game.set("thirst", 25.0)
+		game.call("_drink_water")
+		if float(game.get("thirst")) <= 25.0:
+			failures.append("river drinking did not restore thirst")
+		game.call("_add_item", "wood", 12)
+		game.call("_add_item", "fiber", 8)
+		game.call("_build_shelter")
+		if game.get("shelter_positions").size() != 1:
+			failures.append("field shelter construction failed")
 	else:
 		failures.append("inventory API missing")
 	game.call("_save_game")
 	if not FileAccess.file_exists("user://luo_craft_save.json"):
 		failures.append("save file was not written")
+	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 2:
+		failures.append("version 2 save data was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")
 		quit(0)
