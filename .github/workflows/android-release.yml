@@ -62,13 +62,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            /home/runner/android-sdk
             ${{ runner.temp }}/godot
             ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
-            ~/.android/debug.keystore
-          key: android-toolchain-${{ runner.os }}-${{ env.GODOT_VERSION }}-api35-ndk28.1-v1
+          key: godot-toolchain-${{ runner.os }}-${{ env.GODOT_VERSION }}-templates-v2
           restore-keys: |
-            android-toolchain-${{ runner.os }}-${{ env.GODOT_VERSION }}-
+            godot-toolchain-${{ runner.os }}-${{ env.GODOT_VERSION }}-
       - name: Install Android platform and native build packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.1" "ndk;28.1.13356709" "cmake;3.10.2.4988404"
       - name: Install Godot and Android templates
