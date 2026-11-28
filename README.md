@@ -11,7 +11,8 @@ Current playable slice: **Mosslight Valley**
 
 - Third-person character controller, collision-aware SpringArm camera and touch joystick.
 - Five roaming deer with simple flee/wander AI and wind-driven tree/campfire motion.
-- Procedurally shaped valley terrain with a river, forest, stone deposits and forage.
+- Seeded valley terrain with vertex-color elevation variation, a curved river mesh, instanced meadow grass, forest, stone deposits and forage.
+- Dynamic dawn/day/dusk/night sky, ambient light and fog color.
 - Resource gathering for wood, stone, fiber and edible berries.
 - Data-driven recipes for a stone axe, workbench-gated stone pickaxe and field torch.
 - Workbench, campfire and modular field shelter construction; stone tools improve gathering.

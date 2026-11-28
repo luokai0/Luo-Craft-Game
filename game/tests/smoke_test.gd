@@ -23,6 +23,11 @@ func _run() -> void:
 		failures.append("resource population is unexpectedly small")
 	if game.get_tree().get_nodes_in_group("wildlife").size() < 4:
 		failures.append("valley wildlife population is missing")
+	var ground_details: MultiMeshInstance3D = game.get_node("World/GroundDetails") as MultiMeshInstance3D
+	if ground_details.multimesh.instance_count < 400:
+		failures.append("instanced ground detail population is missing")
+	if game.get_node_or_null("World/MosslightRiver") == null:
+		failures.append("river mesh is missing")
 	if game.get_node_or_null("HUDLayer/MobileHUD") == null:
 		failures.append("mobile HUD is missing from its CanvasLayer")
 	if game.get_node_or_null("World/Player/CameraPivot/CameraArm/ThirdPersonCamera") == null:

@@ -18,6 +18,9 @@ var camera_arm: SpringArm3D
 var camera: Camera3D
 var interaction_ray: RayCast3D
 var sun: DirectionalLight3D
+var world_environment_resource: Environment
+var sky_material: ProceduralSkyMaterial
+var grass_detail_instances: MultiMeshInstance3D
 var world_root: Node3D
 var ui_layer: CanvasLayer
 var hud: Control
@@ -81,6 +84,7 @@ func _ready() -> void:
 	_create_terrain()
 	_create_river()
 	_scatter_resources()
+	_scatter_ground_details()
 	_scatter_wildlife()
 	_create_player()
 	_create_hud()
@@ -179,7 +183,8 @@ func _input(event: InputEvent) -> void:
 			_save_game()
 
 func _create_materials() -> void:
-	grass_material = _material(Color(0.20, 0.34, 0.22), 0.96)
+	grass_material = _material(Color.WHITE, 0.96)
+	grass_material.vertex_color_use_as_albedo = true
 	trunk_material = _material(Color(0.30, 0.19, 0.11), 0.9)
 	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
 	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
@@ -206,24 +211,24 @@ func _create_world_environment() -> void:
 	world_root = Node3D.new()
 	world_root.name = "World"
 	add_child(world_root)
-	var environment: Environment = Environment.new()
-	environment.background_mode = Environment.BG_SKY
+	world_environment_resource = Environment.new()
+	world_environment_resource.background_mode = Environment.BG_SKY
 	var sky: Sky = Sky.new()
-	var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky_material = ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.10, 0.23, 0.34)
 	sky_material.sky_horizon_color = Color(0.68, 0.76, 0.75)
 	sky_material.ground_bottom_color = Color(0.08, 0.11, 0.10)
 	sky_material.ground_horizon_color = Color(0.38, 0.45, 0.39)
 	sky.sky_material = sky_material
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.52, 0.65, 0.62)
-	environment.fog_density = 0.0018
+	world_environment_resource.sky = sky
+	world_environment_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	world_environment_resource.ambient_light_energy = 0.72
+	world_environment_resource.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world_environment_resource.fog_enabled = true
+	world_environment_resource.fog_light_color = Color(0.52, 0.65, 0.62)
+	world_environment_resource.fog_density = 0.0018
 	var world_environment: WorldEnvironment = WorldEnvironment.new()
-	world_environment.environment = environment
+	world_environment.environment = world_environment_resource
 	add_child(world_environment)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
@@ -255,11 +260,17 @@ func _create_terrain() -> void:
 			var b: Vector3 = Vector3(x1, _height_at(x1, z0), z0)
 			var c: Vector3 = Vector3(x0, _height_at(x0, z1), z1)
 			var d: Vector3 = Vector3(x1, _height_at(x1, z1), z1)
+			surface.set_color(_terrain_color(x0, z0, a.y))
 			surface.add_vertex(a)
+			surface.set_color(_terrain_color(x0, z1, c.y))
 			surface.add_vertex(c)
+			surface.set_color(_terrain_color(x1, z0, b.y))
 			surface.add_vertex(b)
+			surface.set_color(_terrain_color(x1, z0, b.y))
 			surface.add_vertex(b)
+			surface.set_color(_terrain_color(x0, z1, c.y))
 			surface.add_vertex(c)
+			surface.set_color(_terrain_color(x1, z1, d.y))
 			surface.add_vertex(d)
 	surface.generate_normals()
 	var terrain_mesh: ArrayMesh = surface.commit()
@@ -276,16 +287,61 @@ func _create_terrain() -> void:
 	terrain_body.add_child(terrain_collision)
 	world_root.add_child(terrain_body)
 
+func _terrain_color(x: float, z: float, elevation: float) -> Color:
+	var variation: float = terrain_noise.get_noise_2d(x * 1.7, z * 1.7)
+	var meadow: Color = Color(0.15, 0.27, 0.17).lerp(Color(0.31, 0.42, 0.24), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
+	var stone_blend: float = clampf((elevation - 2.8) / 4.5, 0.0, 0.78)
+	return meadow.lerp(Color(0.39, 0.39, 0.34), stone_blend)
+
 func _create_river() -> void:
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments: int = 96
+	for i in range(segments):
+		var z0: float = -88.0 + float(i) * (176.0 / float(segments))
+		var z1: float = z0 + 176.0 / float(segments)
+		var center0: float = 20.0 + sin(z0 * 0.035) * 1.25
+		var center1: float = 20.0 + sin(z1 * 0.035) * 1.25
+		var half_width: float = 2.9 + sin(z0 * 0.021) * 0.18
+		var a: Vector3 = Vector3(center0 - half_width, _height_at(center0 - half_width, z0) + 0.14, z0)
+		var b: Vector3 = Vector3(center0 + half_width, _height_at(center0 + half_width, z0) + 0.14, z0)
+		var c: Vector3 = Vector3(center1 - half_width, _height_at(center1 - half_width, z1) + 0.14, z1)
+		var d: Vector3 = Vector3(center1 + half_width, _height_at(center1 + half_width, z1) + 0.14, z1)
+		surface.add_vertex(a)
+		surface.add_vertex(c)
+		surface.add_vertex(b)
+		surface.add_vertex(b)
+		surface.add_vertex(c)
+		surface.add_vertex(d)
+	surface.generate_normals()
 	var river: MeshInstance3D = MeshInstance3D.new()
 	river.name = "MosslightRiver"
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = Vector3(5.8, 0.10, 178.0)
-	river.mesh = mesh
+	river.mesh = surface.commit()
 	river.material_override = water_material
-	river.position = Vector3(20.0, 0.20, 0.0)
-	river.rotation_degrees.y = -4.0
 	world_root.add_child(river)
+
+func _scatter_ground_details() -> void:
+	var multi: MultiMesh = MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	var blade: CylinderMesh = CylinderMesh.new()
+	blade.top_radius = 0.018
+	blade.bottom_radius = 0.055
+	blade.height = 0.62
+	blade.radial_segments = 5
+	multi.mesh = blade
+	multi.instance_count = 420
+	for i in range(multi.instance_count):
+		var point: Vector2 = _random_world_point(7.0, 78.0)
+		var scale_x: float = rng.randf_range(0.65, 1.35)
+		var scale_y: float = rng.randf_range(0.65, 1.45)
+		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, scale_y, scale_x))
+		var transform: Transform3D = Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.28 * scale_y, point.y))
+		multi.set_instance_transform(i, transform)
+	grass_detail_instances = MultiMeshInstance3D.new()
+	grass_detail_instances.name = "GroundDetails"
+	grass_detail_instances.multimesh = multi
+	grass_detail_instances.material_override = plant_material
+	world_root.add_child(grass_detail_instances)
 
 func _scatter_resources() -> void:
 	var id_counter: int = 0
@@ -1199,6 +1255,14 @@ func _update_day_cycle() -> void:
 	sun.rotation_degrees = Vector3(-90.0 + world_time * 360.0, -28.0, 0.0)
 	var daylight: float = clampf(sin(angle - PI * 0.5) * 0.5 + 0.58, 0.10, 1.18)
 	sun.light_energy = daylight
+	var day_blend: float = clampf((daylight - 0.10) / 1.08, 0.0, 1.0)
+	if is_instance_valid(sky_material):
+		sky_material.sky_top_color = Color(0.025, 0.055, 0.13).lerp(Color(0.12, 0.29, 0.43), day_blend)
+		sky_material.sky_horizon_color = Color(0.10, 0.14, 0.22).lerp(Color(0.72, 0.79, 0.74), day_blend)
+	if is_instance_valid(world_environment_resource):
+		world_environment_resource.ambient_light_energy = 0.22 + day_blend * 0.56
+		world_environment_resource.fog_light_color = Color(0.10, 0.15, 0.24).lerp(Color(0.54, 0.66, 0.62), day_blend)
+	sun.light_color = Color(0.55, 0.62, 0.82).lerp(Color(1.0, 0.92, 0.76), day_blend)
 	if is_instance_valid(day_label):
 		var phase: String = "DAWN"
 		if world_time > 0.25 and world_time < 0.48:
