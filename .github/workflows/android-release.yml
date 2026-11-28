@@ -85,11 +85,12 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        working-directory: game
         run: |
           keytool -genkeypair -v -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          mkdir -p game/build
-          godot --headless --path game --export-debug "Android" game/build/LuoCraftGame.apk
-          test -s game/build/LuoCraftGame.apk
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/LuoCraftGame.apk
+          test -s build/LuoCraftGame.apk
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
