@@ -27,6 +27,8 @@ var status_label: Label
 var target_label: Label
 var day_label: Label
 var message_label: Label
+var torch_light: OmniLight3D
+var torch_button: Button
 var resource_nodes: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
 var tree_crowns: Array[MeshInstance3D] = []
