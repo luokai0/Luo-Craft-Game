@@ -1,5 +1,7 @@
 extends SceneTree
 
+const SaveSystem = preload("res://scripts/systems/save_system.gd")
+
 func _initialize() -> void:
 	call_deferred("_run")
 

@@ -3,10 +3,12 @@ extends Node3D
 const WORLD_SEED: int = 734921
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
+const CraftingRecipeScript = preload("res://scripts/data/crafting_recipe.gd")
+const SaveSystem = preload("res://scripts/systems/save_system.gd")
 const CRAFTING_RECIPES: Dictionary = {
-	"stone_axe": {"ingredients": {"wood": 3, "stone": 2}, "output": "axe", "station": "hand", "message": "STONE AXE CRAFTED  •  trees yield extra wood."},
-	"stone_pickaxe": {"ingredients": {"wood": 4, "stone": 4}, "output": "pickaxe", "station": "workbench", "message": "STONE PICKAXE CRAFTED  •  stone yields increased."},
-	"torch": {"ingredients": {"wood": 2, "fiber": 2}, "output": "torch", "station": "hand", "message": "FIELD TORCH CRAFTED  •  toggle it from the HUD."}
+	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
+	"stone_pickaxe": preload("res://data/recipes/stone_pickaxe.tres"),
+	"torch": preload("res://data/recipes/torch.tres")
 }
 const WORLD_RADIUS: float = 92.0
 
@@ -950,26 +952,26 @@ func _craft_torch() -> void:
 	_craft_recipe("torch")
 
 func _craft_recipe(recipe_id: String) -> void:
-	var recipe: Dictionary = CRAFTING_RECIPES.get(recipe_id, {})
-	if recipe.is_empty():
+	var recipe: Resource = CRAFTING_RECIPES.get(recipe_id) as Resource
+	if recipe == null:
 		_set_message("Unknown crafting recipe.", 1.8)
 		return
-	var output_item: String = str(recipe.get("output", ""))
+	var output_item: String = str(recipe.get("output_item"))
 	if int(inventory.get(output_item, 0)) > 0:
 		_set_message("You already crafted this tool.", 2.0)
 		return
-	if str(recipe.get("station", "hand")) == "workbench" and not _is_near_workbench():
+	if str(recipe.get("station")) == "workbench" and not _is_near_workbench():
 		_set_message("This recipe requires a nearby workbench.", 2.5)
 		return
-	var ingredients: Dictionary = recipe.get("ingredients", {})
+	var ingredients: Dictionary = recipe.get("ingredients")
 	for item_id in ingredients:
 		if int(inventory.get(str(item_id), 0)) < int(ingredients[item_id]):
 			_set_message("Missing ingredients for this recipe.", 2.0)
 			return
 	for item_id in ingredients:
 		_consume_item(str(item_id), int(ingredients[item_id]))
-	_add_item(output_item, int(recipe.get("amount", 1)))
-	_set_message(str(recipe.get("message", "CRAFTED.")), 3.0)
+	_add_item(output_item, int(recipe.get("output_amount")))
+	_set_message(str(recipe.get("success_message")), 3.0)
 	_update_inventory_text()
 
 func _set_torch_enabled(enabled: bool) -> void:
@@ -1375,27 +1377,14 @@ func _save_game() -> void:
 		"regrowth_data": regrowth_data.duplicate(true),
 		"regrowth_timers": regrowth_timers.duplicate(true)
 	}
-	var temporary_path: String = SAVE_PATH + ".tmp"
-	var file: FileAccess = FileAccess.open(temporary_path, FileAccess.WRITE)
-	if file == null:
-		_set_message("SAVE FAILED  •  storage could not be opened.", 3.0)
-		return
-	file.store_string(JSON.stringify(payload))
-	file.close()
-	if FileAccess.file_exists(SAVE_PATH):
-		if FileAccess.file_exists(SAVE_PATH + ".bak"):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH + ".bak"))
-		DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_PATH + ".bak"))
-	var result: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary_path), ProjectSettings.globalize_path(SAVE_PATH))
+	var result: Error = SaveSystem.save_atomic(SAVE_PATH, payload)
 	if result == OK:
 		_set_message("WORLD SAVED  •  your frontier is safe.", 2.5)
 	else:
-		_set_message("SAVE FAILED  •  backup retained if available.", 3.0)
+		_set_message("SAVE FAILED  •  error code %d." % result, 3.0)
 
 func _load_game() -> void:
-	var data: Dictionary = _read_save(SAVE_PATH)
-	if data.is_empty():
-		data = _read_save(SAVE_PATH + ".bak")
+	var data: Dictionary = SaveSystem.load_with_backup(SAVE_PATH)
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
@@ -1443,14 +1432,6 @@ func _load_game() -> void:
 				campfire_positions.append(point)
 				_create_campfire(point)
 	_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
-
-func _read_save(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if parsed is Dictionary:
-		return parsed
-	return {}
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inventory_open:

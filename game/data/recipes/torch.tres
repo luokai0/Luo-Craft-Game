@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/crafting_recipe.gd" id="1_recipe"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = &"torch"
+display_name = "Field Torch"
+ingredients = {"wood": 2, "fiber": 2}
+output_item = &"torch"
+output_amount = 1
+station = &"hand"
+success_message = "FIELD TORCH CRAFTED  •  toggle it from the HUD."

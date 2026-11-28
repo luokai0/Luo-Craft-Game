@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/crafting_recipe.gd" id="1_recipe"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = &"stone_axe"
+display_name = "Stone Axe"
+ingredients = {"wood": 3, "stone": 2}
+output_item = &"axe"
+output_amount = 1
+station = &"hand"
+success_message = "STONE AXE CRAFTED  •  trees yield extra wood."

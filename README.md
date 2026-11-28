@@ -14,7 +14,8 @@ Current playable slice: **Mosslight Valley**
 - Seeded valley terrain with vertex-color elevation variation, a curved river mesh, instanced meadow grass, forest, stone deposits and forage.
 - Dynamic dawn/day/dusk/night sky, ambient light and fog color.
 - Resource gathering for wood, stone, fiber and edible berries, with timed biome regrowth after harvesting.
-- Data-driven recipes for a stone axe, workbench-gated stone pickaxe and field torch.
+- Data-driven `.tres` recipes for a stone axe, workbench-gated stone pickaxe and field torch.
+- Modular atomic save/load service with backup recovery.
 - Workbench, campfire and modular field shelter construction; stone tools improve gathering.
 - Hunger, thirst, health and stamina survival loop; eat berries and drink from the river.
 - Sprinting, shelter rest recovery and campfire healing.
