@@ -68,7 +68,7 @@ jobs:
           restore-keys: |
             godot-toolchain-${{ runner.os }}-${{ env.GODOT_VERSION }}-
       - name: Install Android platform and native build packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.1" "ndk;28.1.13356709" "cmake;3.10.2.4988404"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.1"
       - name: Install Godot and Android templates
         shell: bash
         run: |
