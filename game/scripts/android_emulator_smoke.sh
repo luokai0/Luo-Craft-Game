@@ -14,11 +14,13 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 if [ "$booted" -ne 1 ]; then
-  adb logcat -d > game/build/android-emulator-logcat.txt || true
+  adb logcat -b all -d > game/build/android-emulator-logcat.txt || true
   echo "::error::Android emulator did not finish booting within 120 seconds."
   exit 1
 fi
 
+adb shell getprop ro.build.version.release > game/build/android-emulator-version.txt
+adb shell getprop ro.product.cpu.abi >> game/build/android-emulator-version.txt
 adb logcat -c
 adb install -r game/build/LuoCraftGame.apk
 adb shell monkey -p com.luoscreations.luocraftgame 1
@@ -33,17 +35,21 @@ for attempt in $(seq 1 45); do
 done
 
 sleep 5
-adb logcat -d > game/build/android-emulator-logcat.txt
+adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
+adb shell dumpsys package com.luoscreations.luocraftgame > game/build/android-package-dump.txt || true
+adb shell dumpsys activity activities > game/build/android-activities.txt || true
+
 if [ "$launched" -ne 1 ]; then
-  cat game/build/android-emulator-logcat.txt
+  grep -Ei -C 8 "Godot|AndroidRuntime|FATAL|Exception|error|failed|libgodot|dlopen|OpenGL|Vulkan" game/build/android-emulator-logcat.txt || cat game/build/android-emulator-logcat.txt
   echo "::error::Luo Craft process did not stay alive after launch."
   exit 1
 fi
 
 if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR|SIGSEGV" game/build/android-emulator-logcat.txt; then
+  grep -Ei -C 12 "Godot|AndroidRuntime|FATAL|Exception|error|failed|libgodot|dlopen|OpenGL|Vulkan" game/build/android-emulator-logcat.txt || true
   echo "::error::Android logcat contains a fatal startup error."
   exit 1
 fi
 
-adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
+grep -E "mResumedActivity|topResumedActivity" game/build/android-activities.txt
 echo "Android emulator launch smoke test passed."
