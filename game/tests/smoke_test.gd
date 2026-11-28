@@ -51,6 +51,12 @@ func _run() -> void:
 		failures.append("wildflower ground-cover family is missing")
 	if game.get_node_or_null("World/MosslightRiver") == null:
 		failures.append("river mesh is missing")
+	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
+	if game.get_tree().get_nodes_in_group("transient_feedback").size() != 1:
+		failures.append("gather feedback particles did not spawn")
+	game.call("_trigger_camera_feedback", 0.05)
+	if float(game.get("camera_feedback_strength")) < 0.049:
+		failures.append("camera feedback impulse did not register")
 	if game.get_node_or_null("HUDLayer/MobileHUD") == null:
 		failures.append("mobile HUD is missing from its CanvasLayer")
 	if game.get_node_or_null("World/Player/CameraPivot/CameraArm/ThirdPersonCamera") == null:

@@ -45,6 +45,8 @@ var tree_crowns: Array[MeshInstance3D] = []
 var campfire_lights: Array[OmniLight3D] = []
 var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
+var camera_feedback_strength: float = 0.0
+var camera_feedback_clock: float = 0.0
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0, "pickaxe": 0, "torch": 0}
@@ -72,6 +74,7 @@ var move_speed: float = 5.2
 var grass_material: StandardMaterial3D
 var trunk_material: StandardMaterial3D
 var leaf_material: StandardMaterial3D
+var canopy_materials: Array[StandardMaterial3D] = []
 var rock_material: StandardMaterial3D
 var plant_material: StandardMaterial3D
 var berry_material: StandardMaterial3D
@@ -113,6 +116,7 @@ func _process(delta: float) -> void:
 	_update_wildlife(delta)
 	_update_world_ambience(delta)
 	_update_player_animation(delta)
+	_update_camera_feedback(delta)
 	if message_seconds > 0.0:
 		message_seconds -= delta
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
@@ -200,6 +204,11 @@ func _create_materials() -> void:
 	grass_material.vertex_color_use_as_albedo = true
 	trunk_material = _material(Color(0.30, 0.19, 0.11), 0.9)
 	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
+	canopy_materials = [
+		_material(Color(0.12, 0.27, 0.17), 0.94),
+		_material(Color(0.18, 0.34, 0.20), 0.92),
+		_material(Color(0.24, 0.39, 0.22), 0.90)
+	]
 	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
 	plant_material = _material(Color(0.48, 0.62, 0.30), 0.9)
 	berry_material = _material(Color(0.68, 0.12, 0.20), 0.34)
@@ -435,11 +444,6 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	trunk.position.y = 1.5
 	body.add_child(trunk)
 	# A coherent broadleaf canopy family: overlapping clumps create a layered silhouette.
-	var canopy_materials: Array[StandardMaterial3D] = [
-		_material(Color(0.12, 0.27, 0.17), 0.94),
-		_material(Color(0.18, 0.34, 0.20), 0.92),
-		_material(Color(0.24, 0.39, 0.22), 0.90)
-	]
 	var canopy_scale: float = rng.randf_range(0.82, 1.22)
 	for cluster_index in range(5):
 		var crown: MeshInstance3D = MeshInstance3D.new()
@@ -1096,6 +1100,7 @@ func _jump() -> void:
 		_set_message("Too exhausted to jump. Catch your breath.", 1.8)
 		return
 	stamina -= 10.0
+	_trigger_camera_feedback(0.035)
 	player.velocity.y = 7.0
 
 func _interact() -> void:
@@ -1125,6 +1130,8 @@ func _interact() -> void:
 	_add_item(resource_type, amount)
 	var base_amount: int = int(node.get_meta("resource_amount", 1))
 	var resource_position: Vector3 = node.position
+	_spawn_gather_feedback(resource_position, resource_type)
+	_trigger_camera_feedback(0.045)
 	var regrow_seconds: float = _regrowth_duration(resource_type)
 	regrowth_data[world_id] = {
 		"type": resource_type,
@@ -1138,6 +1145,63 @@ func _interact() -> void:
 	node.queue_free()
 	_set_message("+%d %s  •  gathered" % [amount, label], 2.0)
 	_update_inventory_text()
+
+
+func _spawn_gather_feedback(position_in_world: Vector3, resource_type: String) -> void:
+	var burst: CPUParticles3D = CPUParticles3D.new()
+	burst.name = "GatherBurst"
+	burst.add_to_group("transient_feedback")
+	burst.position = position_in_world + Vector3(0.0, 0.55, 0.0)
+	burst.amount = 12
+	burst.lifetime = 0.52
+	burst.one_shot = true
+	burst.explosiveness = 0.94
+	burst.emitting = false
+	var particle_material: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	particle_material.direction = Vector3(0.0, 1.0, 0.0)
+	particle_material.spread = 180.0
+	particle_material.initial_velocity_min = 1.1
+	particle_material.initial_velocity_max = 2.6
+	particle_material.gravity = Vector3(0.0, -4.8, 0.0)
+	particle_material.scale_min = 0.045
+	particle_material.scale_max = 0.11
+	match resource_type:
+		"wood":
+			particle_material.color = Color(0.62, 0.43, 0.25)
+		"stone":
+			particle_material.color = Color(0.58, 0.64, 0.66)
+		"berries":
+			particle_material.color = Color(0.78, 0.22, 0.28)
+		_:
+			particle_material.color = Color(0.48, 0.68, 0.34)
+	burst.process_material = particle_material
+	var particle_mesh: SphereMesh = SphereMesh.new()
+	particle_mesh.radius = 0.075
+	particle_mesh.height = 0.13
+	particle_mesh.radial_segments = 5
+	particle_mesh.rings = 3
+	burst.mesh = particle_mesh
+	world_root.add_child(burst)
+	burst.emitting = true
+	burst.finished.connect(burst.queue_free)
+
+func _trigger_camera_feedback(strength: float) -> void:
+	camera_feedback_strength = maxf(camera_feedback_strength, clampf(strength, 0.0, 0.12))
+
+func _update_camera_feedback(delta: float) -> void:
+	if not is_instance_valid(camera):
+		return
+	camera_feedback_strength = move_toward(camera_feedback_strength, 0.0, delta * 2.2)
+	if camera_feedback_strength <= 0.0005:
+		camera_feedback_strength = 0.0
+		camera.position = Vector3.ZERO
+		return
+	camera_feedback_clock += delta * 34.0
+	camera.position = Vector3(
+		sin(camera_feedback_clock * 1.7),
+		sin(camera_feedback_clock * 2.3) * 0.45,
+		0.0
+	) * camera_feedback_strength * 0.065
 
 func _craft_axe() -> void:
 	_craft_recipe("stone_axe")
@@ -1254,6 +1318,7 @@ func _build_shelter() -> void:
 	shelter_positions.append(place)
 	shelter_facings.append(player.rotation.y)
 	_create_shelter(place, player.rotation.y)
+	_trigger_camera_feedback(0.065)
 	_set_message("FIELD SHELTER BUILT  •  rest here to recover energy.", 3.0)
 	_update_inventory_text()
 	_save_game()
@@ -1271,6 +1336,7 @@ func _build_workbench() -> void:
 	workbench_positions.append(place)
 	workbench_facings.append(facing)
 	_create_workbench(place, facing)
+	_trigger_camera_feedback(0.05)
 	_set_message("WORKBENCH BUILT  •  advanced tools can now be crafted nearby.", 3.0)
 	_update_inventory_text()
 	_save_game()
@@ -1371,6 +1437,7 @@ func _build_campfire() -> void:
 	place.y = _height_at(place.x, place.z)
 	campfire_positions.append(place)
 	_create_campfire(place)
+	_trigger_camera_feedback(0.075)
 	_set_message("CAMPFIRE BUILT  •  a little warmth in the wild.", 3.0)
 	_update_inventory_text()
 	_save_game()
