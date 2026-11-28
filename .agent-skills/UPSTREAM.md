@@ -33,3 +33,7 @@ Additional architecture/testing mirrors:
 - `skills/godot/godot-nodes-scenes/SKILL.md`
 - `skills/godot/godot-resources/SKILL.md`
 - `skills/godot/godot-gdscript-headless-testing/SKILL.md`
+
+Additional quest and game-documentation mirrors:
+- `skills/genres/rpg/SKILL.md`
+- `skills/workflows/game-docs/SKILL.md`
