@@ -124,8 +124,39 @@ jobs:
           unzip -t build/LuoCraftGame.apk
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/LuoCraftGame.apk | tee build/apk-metadata.txt
           grep -F "package: name='com.luoscreations.luocraftgame' versionCode='${GITHUB_RUN_NUMBER}' versionName='0.1.${GITHUB_RUN_NUMBER}'" build/apk-metadata.txt
-          grep -F "native-code: 'arm64-v8a'" build/apk-metadata.txt
+          grep -F "native-code:" build/apk-metadata.txt
+          for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+            grep -Fq "'$abi'" build/apk-metadata.txt || { echo "Missing native ABI: $abi"; exit 1; }
+            unzip -l build/LuoCraftGame.apk | grep -Fq "lib/$abi/libgodot_android.so" || { echo "Missing Godot runtime for ABI: $abi"; exit 1; }
+          done
           sha256sum build/LuoCraftGame.apk > build/LuoCraftGame.apk.sha256
+      - name: Launch APK on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb logcat -c
+            adb install -r game/build/LuoCraftGame.apk
+            adb shell monkey -p com.luoscreations.luocraftgame 1
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            if ! adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then
+              adb logcat -d
+              echo "Game process did not stay alive after launch."
+              exit 1
+            fi
+            adb logcat -d > game/build/android-emulator-logcat.txt
+            if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR" game/build/android-emulator-logcat.txt; then
+              exit 1
+            fi
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
