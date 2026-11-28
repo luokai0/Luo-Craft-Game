@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff0a3"/><stop offset=".5" stop-color="#e4a52e"/><stop offset="1" stop-color="#8b4915"/></linearGradient><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#9eaaa6"/></linearGradient></defs>
+<path d="M62 248 132 139l42 51 56-84 144 151v92H62Z" fill="#28614a" stroke="#f3c65d" stroke-width="8" stroke-linejoin="round"/>
+<path d="m230 106 56-83 68 93-42-21-27 16-23-14Z" fill="#d9e8e1"/>
+<path d="M111 230 177 172l81 59v81H111Z" fill="#73411f" stroke="#f1c46a" stroke-width="7"/>
+<path d="m96 236 81-78 96 78-13 12-83-63-68 62Z" fill="#bd7930" stroke="#ffdf91" stroke-width="6"/>
+<rect x="157" y="248" width="35" height="64" fill="#f5bd4c"/><rect x="207" y="244" width="31" height="29" fill="#8ce2f4"/>
+<path d="M54 332q84-37 163-4t161-2" fill="none" stroke="#60d7ef" stroke-width="18" stroke-linecap="round"/>
+<text x="216" y="395" text-anchor="middle" font-family="Arial,sans-serif" font-size="45" font-weight="900" fill="url(#g)" stroke="#25180d" stroke-width="7" paint-order="stroke">LUO</text>
+<text x="216" y="427" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="900" fill="url(#s)" stroke="#25180d" stroke-width="5" paint-order="stroke">CRAFT</text>
+</svg>

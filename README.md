@@ -24,6 +24,7 @@ Current playable slice: **Mosslight Valley**
 - Mobile HUD plus keyboard/mouse development controls.
 - Multi-ABI Android export (ARMv7, ARM64, x86 and x86_64) for broader device coverage.
 - Android 15 x86_64 emulator launch test in CI before every APK release.
+- Custom vector-coded launcher icon: legacy, adaptive foreground/background and Android 13+ themed monochrome variants.
 
 ## Build locally
 
@@ -32,7 +33,7 @@ Current playable slice: **Mosslight Valley**
 3. Run the project.
 4. For Android, install the Android export templates and configure the Android SDK/JDK in Editor Settings, then export the **Android** preset.
 
-The project uses the Compatibility renderer for broader Android device coverage. The APK bundles all four common Android CPU ABIs; CI verifies the native runtime libraries and launches the exported APK in an Android 15 emulator before publishing. Art is currently built from original procedural primitives; no third-party game assets are bundled.
+The project uses the Compatibility renderer for broader Android device coverage. The Android APK embeds a custom vector-coded Luo Craft launcher icon with legacy, adaptive and themed variants. The APK bundles all four common Android CPU ABIs; CI verifies the native runtime libraries and launches the exported APK in an Android 15 emulator before publishing. Art is currently built from original procedural primitives; no third-party game assets are bundled.
 
 ## Controls
 

@@ -42,6 +42,7 @@ jobs:
         run: godot --headless --path game --script res://tests/smoke_test.gd
 
   android-apk:
+    timeout-minutes: 35
     if: github.event_name != 'pull_request'
     needs: validate
     runs-on: ubuntu-latest
@@ -130,33 +131,57 @@ jobs:
             unzip -l build/LuoCraftGame.apk | grep -Fq "lib/$abi/libgodot_android.so" || { echo "Missing Godot runtime for ABI: $abi"; exit 1; }
           done
           sha256sum build/LuoCraftGame.apk > build/LuoCraftGame.apk.sha256
+      - name: Enable KVM acceleration for Android emulator
+        run: |
+          set -euo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::GitHub runner does not expose /dev/kvm; emulator cannot start with hardware acceleration."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
       - name: Launch APK on Android 15 emulator
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_6
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 4G
+          emulator-boot-timeout: 300
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
             set -euo pipefail
+            mkdir -p game/build
+            adb devices -l
+            adb wait-for-device
+            adb shell getprop sys.boot_completed | grep -q 1
             adb logcat -c
             adb install -r game/build/LuoCraftGame.apk
             adb shell monkey -p com.luoscreations.luocraftgame 1
-            for attempt in $(seq 1 30); do
-              if adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then break; fi
+            launched=0
+            for attempt in $(seq 1 45); do
+              if adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then launched=1; break; fi
               sleep 1
             done
-            if ! adb shell pidof com.luoscreations.luocraftgame >/dev/null 2>&1; then
-              adb logcat -d
-              echo "Game process did not stay alive after launch."
-              exit 1
-            fi
             adb logcat -d > game/build/android-emulator-logcat.txt
-            if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR" game/build/android-emulator-logcat.txt; then
+            if [ "$launched" -ne 1 ]; then
+              cat game/build/android-emulator-logcat.txt
+              echo "::error::Luo Craft process exited during Android emulator startup."
               exit 1
             fi
+            if grep -E "FATAL EXCEPTION|Unable to setup the Godot engine|SCRIPT ERROR|SIGSEGV" game/build/android-emulator-logcat.txt; then
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity"
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -167,7 +192,8 @@ jobs:
           body: |
             Automated Android development build.
             Version code: ${{ github.run_number }}
-            Architecture: ARM64.
+            Architectures: ARMv7, ARM64, x86 and x86_64.
+            Launcher icon: custom Luo Craft vector artwork (legacy, adaptive and themed).
             Signing: persistent CI development/debug certificate; not a Play Store production signature.
           files: |
             game/build/LuoCraftGame.apk
