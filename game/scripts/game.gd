@@ -503,21 +503,32 @@ func _height_at(x: float, z: float) -> float:
 	return terrain_sampler.height_at(x, z)
 
 func _create_terrain() -> void:
-	var surface: SurfaceTool = SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments: int = TERRAIN_SEGMENTS
 	var extent: float = WORLD_RADIUS
 	var step: float = extent * 2.0 / float(segments)
 	var row_width: int = segments + 1
-	# Emit each heightfield sample exactly once. Recomputing a shared edge as
-	# x0 + step versus origin + (index * step) can differ by a few float bits,
-	# preventing automatic vertex indexing and breaking smooth normal sharing.
+	var height_samples := PackedFloat32Array()
+	height_samples.resize(row_width * row_width)
+	# Sample the authoritative land surface once. The same immutable height
+	# buffer drives vertex elevation, slope-aware biome colors and Jolt collision.
 	for z_index in range(row_width):
 		var sample_z: float = -extent + float(z_index) * step
 		for x_index in range(row_width):
 			var sample_x: float = -extent + float(x_index) * step
-			var elevation: float = _height_at(sample_x, sample_z)
-			surface.set_color(_terrain_color(sample_x, sample_z, elevation))
+			height_samples[z_index * row_width + x_index] = _height_at(sample_x, sample_z)
+
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Emit each shared grid vertex exactly once so smooth normals are generated
+	# across cell boundaries without duplicate seam vertices.
+	for z_index in range(row_width):
+		var sample_z: float = -extent + float(z_index) * step
+		for x_index in range(row_width):
+			var sample_x: float = -extent + float(x_index) * step
+			var sample_index: int = z_index * row_width + x_index
+			var elevation: float = height_samples[sample_index]
+			var local_slope: float = terrain_sampler.slope_from_grid(height_samples, row_width, x_index, z_index, step)
+			surface.set_color(_terrain_color(sample_x, sample_z, elevation, local_slope))
 			surface.add_vertex(Vector3(sample_x, elevation, sample_z))
 	# Preserve the original triangle winding while referencing the shared grid.
 	for z_index in range(segments):
@@ -543,19 +554,10 @@ func _create_terrain() -> void:
 	terrain_visual.mesh = terrain_mesh
 	terrain_visual.material_override = grass_material
 	terrain_body.add_child(terrain_visual)
-	# The world is a sampled heightfield, so use a native heightmap collider
-	# instead of a large one-sided concave triangle mesh. This gives Jolt a
-	# stable, continuous ground surface on Android and desktop.
+	# Keep collision samples byte-for-byte aligned with the rendered heightfield.
 	var heightmap: HeightMapShape3D = HeightMapShape3D.new()
-	heightmap.map_width = segments + 1
-	heightmap.map_depth = segments + 1
-	var height_samples := PackedFloat32Array()
-	height_samples.resize((segments + 1) * (segments + 1))
-	for z_index in range(segments + 1):
-		for x_index in range(segments + 1):
-			var sample_x: float = -extent + float(x_index) * step
-			var sample_z: float = -extent + float(z_index) * step
-			height_samples[z_index * (segments + 1) + x_index] = _height_at(sample_x, sample_z)
+	heightmap.map_width = row_width
+	heightmap.map_depth = row_width
 	heightmap.map_data = height_samples
 	var terrain_collision: CollisionShape3D = CollisionShape3D.new()
 	terrain_collision.name = "TerrainCollision"
@@ -565,8 +567,9 @@ func _create_terrain() -> void:
 	terrain_body.add_child(terrain_collision)
 	world_root.add_child(terrain_body)
 
-func _terrain_color(x: float, z: float, elevation: float) -> Color:
-	return terrain_sampler.terrain_color(x, z, elevation)
+
+func _terrain_color(x: float, z: float, elevation: float, local_slope: float = -1.0) -> Color:
+	return terrain_sampler.terrain_color(x, z, elevation, local_slope)
 
 func _create_river() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()

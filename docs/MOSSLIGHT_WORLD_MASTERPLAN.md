@@ -658,3 +658,12 @@ These are implementation choices, not claims of physical-device performance. The
 - The Wayfinder Shrine's three pillars and lintel receive collision proxies; the foundation remains open rather than becoming an impassable solid slab.
 - The Whispering Stone Circle's seven standing stones and central altar receive matching collision proxies. Decorative rune and moss remain non-blocking.
 - Automated checks count the expected collision shapes so visual structures cannot silently become walk-through geometry.
+
+
+### 11.5 Shared terrain sample cache and slope derivation
+
+- Generate one 257 × 257 height buffer from the authoritative sampler. Reuse that exact buffer for terrain mesh vertices and the HeightMapShape3D collider.
+- Derive per-vertex biome slope masks from neighboring cached height samples, rather than making four additional procedural height queries for every terrain vertex.
+- Preserve a sampler fallback for non-grid queries (resource placement, wildlife, building placement and isolated diagnostics).
+- Validate cached central-difference slopes against the sampler at representative grid positions. Keep the existing full-grid render/collision parity test.
+- This is a load-time CPU reduction and data-consistency improvement; it does not reduce vertex count or visual detail. Android frame time and load-time measurement remain separate acceptance requirements.

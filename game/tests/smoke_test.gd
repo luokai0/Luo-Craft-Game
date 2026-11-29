@@ -55,6 +55,19 @@ func _run() -> void:
 			var sample_color: Color = sampler.call("terrain_color", sample_point.x, sample_point.y, sampler_height)
 			if sample_color.r < 0.0 or sample_color.g < 0.0 or sample_color.b < 0.0 or sample_color.r > 1.0 or sample_color.g > 1.0 or sample_color.b > 1.0:
 				failures.append("terrain biome color mask escaped normalized color bounds")
+	var terrain_segments_for_slope: int = int(game.get("TERRAIN_SEGMENTS"))
+	var terrain_grid_width: int = terrain_segments_for_slope + 1
+	var terrain_grid_spacing: float = float(game.get("WORLD_RADIUS")) * 2.0 / float(terrain_segments_for_slope)
+	var terrain_heightmap_for_slope: HeightMapShape3D = (game.get_node("World/ValleyTerrain/TerrainCollision") as CollisionShape3D).shape as HeightMapShape3D
+	var cached_height_samples: PackedFloat32Array = terrain_heightmap_for_slope.map_data
+	for grid_sample in [Vector2i(64, 64), Vector2i(128, 128), Vector2i(194, 59), Vector2i(32, 210)]:
+		var grid_x: float = -float(game.get("WORLD_RADIUS")) + float(grid_sample.x) * terrain_grid_spacing
+		var grid_z: float = -float(game.get("WORLD_RADIUS")) + float(grid_sample.y) * terrain_grid_spacing
+		var cached_slope: float = float(sampler.call("slope_from_grid", cached_height_samples, terrain_grid_width, grid_sample.x, grid_sample.y, terrain_grid_spacing))
+		var sampled_slope: float = float(sampler.call("slope_at", grid_x, grid_z))
+		if absf(cached_slope - sampled_slope) > 0.0001:
+			failures.append("cached terrain slope does not match authoritative sampler at grid sample %s" % str(grid_sample))
+			break
 	if game.get_node_or_null("World/ValleyTerrain") == null:
 		failures.append("terrain was not created")
 	if game.get_node_or_null("World/Player") == null:

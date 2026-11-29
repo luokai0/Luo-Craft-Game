@@ -72,20 +72,37 @@ func slope_at(x: float, z: float) -> float:
 	return 1.0 - surface_normal(x, z).y
 
 
-func terrain_color(x: float, z: float, elevation: float) -> Color:
+func terrain_color(x: float, z: float, elevation: float, local_slope: float = -1.0) -> Color:
 	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
-	var moisture: float = moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var moisture: float = moisture_at(x, z)
 	var meadow: Color = Color(0.13, 0.23, 0.15).lerp(Color(0.30, 0.40, 0.23), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
 	var damp_moss: Color = Color(0.10, 0.22, 0.17)
 	var ground: Color = meadow.lerp(damp_moss, moisture * 0.34)
 	var river_distance: float = absf(x - river_center(z))
 	var bank_blend: float = (1.0 - smooth_range(3.8, 8.5, river_distance)) * 0.42
 	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)
-	var local_slope: float = slope_at(x, z)
+	var resolved_slope: float = local_slope if local_slope >= 0.0 else slope_at(x, z)
 	var elevation_rock: float = clampf((elevation - 2.5) / 5.0, 0.0, 0.78)
-	var slope_rock: float = smooth_range(0.16, 0.52, local_slope) * 0.48
+	var slope_rock: float = smooth_range(0.16, 0.52, resolved_slope) * 0.48
 	var rock_blend: float = clampf(maxf(elevation_rock, slope_rock), 0.0, 0.82)
 	ground = ground.lerp(Color(0.39, 0.40, 0.38), rock_blend)
-	var wet_moss_mask: float = smooth_range(0.48, 0.86, moisture) * (1.0 - smooth_range(0.22, 0.55, local_slope))
+	var wet_moss_mask: float = smooth_range(0.48, 0.86, moisture) * (1.0 - smooth_range(0.22, 0.55, resolved_slope))
 	ground = ground.lerp(Color(0.12, 0.25, 0.17), wet_moss_mask * 0.16)
 	return ground
+
+
+func slope_from_grid(samples: PackedFloat32Array, width: int, x_index: int, z_index: int, sample_spacing: float) -> float:
+	if width < 2 or samples.size() != width * width:
+		return 0.0
+	var safe_x: int = clampi(x_index, 0, width - 1)
+	var safe_z: int = clampi(z_index, 0, width - 1)
+	var left_x: int = maxi(0, safe_x - 1)
+	var right_x: int = mini(width - 1, safe_x + 1)
+	var near_z: int = maxi(0, safe_z - 1)
+	var far_z: int = mini(width - 1, safe_z + 1)
+	var x_distance: float = maxf(sample_spacing, float(right_x - left_x) * sample_spacing)
+	var z_distance: float = maxf(sample_spacing, float(far_z - near_z) * sample_spacing)
+	var dx: float = (samples[safe_z * width + right_x] - samples[safe_z * width + left_x]) / x_distance
+	var dz: float = (samples[far_z * width + safe_x] - samples[near_z * width + safe_x]) / z_distance
+	var normal: Vector3 = Vector3(-dx, 1.0, -dz).normalized()
+	return 1.0 - normal.y
