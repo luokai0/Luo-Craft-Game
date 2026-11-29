@@ -1490,7 +1490,7 @@ func _random_ridge_point(source_rng: RandomNumberGenerator = null) -> Vector2:
 			ridge_rock_points.append(fallback)
 			return fallback
 	var safe_fallback: Vector2 = Vector2(-63.0, -61.0)
-	tridge_rock_points.append(safe_fallback)
+	ridge_rock_points.append(safe_fallback)
 	return safe_fallback
 
 
