@@ -211,8 +211,60 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = -0.15
 	player.move_and_slide()
+	_constrain_player_to_world()
+
+func _constrain_player_to_world() -> void:
+	if not is_instance_valid(player):
+		return
+	var horizontal: Vector2 = Vector2(player.global_position.x, player.global_position.z)
+	var safe_radius: float = WORLD_RADIUS - 4.0
+	if horizontal.length() > safe_radius:
+		horizontal = horizontal.normalized() * safe_radius
+		var clamped_position: Vector3 = player.global_position
+		clamped_position.x = horizontal.x
+		clamped_position.z = horizontal.y
+		var boundary_height: float = _height_at(clamped_position.x, clamped_position.z)
+		if clamped_position.y < boundary_height + 0.18:
+			clamped_position.y = boundary_height + 0.20
+		player.global_position = clamped_position
+		player.velocity.x = 0.0
+		player.velocity.z = 0.0
+		if message_seconds <= 0.0:
+			_set_message("The valley ends beyond these ridges.", 1.8)
+	if player.global_position.y < _height_at(player.global_position.x, player.global_position.z) - 8.0:
+		_recover_player_to_safe_spawn("You were returned to safe ground.")
+
+func _recover_player_to_safe_spawn(message: String) -> void:
+	if not is_instance_valid(player):
+		return
+	player.global_position = Vector3(0.0, _height_at(0.0, 0.0) + 0.20, 0.0)
+	player.velocity = Vector3.ZERO
+	_set_message(message, 3.0)
 
 func _input(event: InputEvent) -> void:
+	if not event is InputEventKey:
+		return
+	var key: InputEventKey = event
+	if not key.pressed or key.echo:
+		return
+	# Inventory is the one keyboard action allowed to close its own pause state.
+	if key.keycode == KEY_I:
+		_toggle_inventory()
+		return
+	if is_paused:
+		return
+	match key.keycode:
+		KEY_E:
+			_interact()
+		KEY_SPACE:
+			_jump()
+		KEY_F5:
+			_save_game()
+
+func _unhandled_input(event: InputEvent) -> void:
+	# GUI Controls get first refusal; only unhandled touches reach world controls.
+	if is_paused:
+		return
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
 		var touch: InputEventScreenTouch = event
@@ -238,15 +290,6 @@ func _input(event: InputEvent) -> void:
 			_rotate_camera(drag.relative)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_rotate_camera(event.relative)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_E:
-			_interact()
-		elif event.keycode == KEY_SPACE:
-			_jump()
-		elif event.keycode == KEY_I:
-			_toggle_inventory()
-		elif event.keycode == KEY_F5:
-			_save_game()
 
 
 func _load_nature_models() -> void:
@@ -2021,12 +2064,11 @@ func _update_survival(delta: float) -> void:
 	if _is_near_campfire() and hunger > 15.0 and thirst > 15.0:
 		health = minf(100.0, health + 0.10 * delta)
 	if health <= 0.0:
-		player.global_position = Vector3(0.0, _height_at(0.0, 0.0) + 1.2, 0.0)
+		_recover_player_to_safe_spawn("YOU RECOVERED AT THE TRAIL SHELTER  •  keep an eye on your needs.")
 		health = 65.0
 		hunger = maxf(hunger, 35.0)
 		thirst = maxf(thirst, 35.0)
 		stamina = 100.0
-		_set_message("YOU RECOVERED AT THE TRAIL SHELTER  •  keep an eye on your needs.", 4.0)
 	survival_ui_timer += delta
 	if survival_ui_timer >= 0.35 and is_instance_valid(survival_label):
 		survival_ui_timer = 0.0
@@ -2218,6 +2260,13 @@ func _toggle_inventory() -> void:
 	is_inventory_open = not is_inventory_open
 	inventory_panel.visible = is_inventory_open
 	is_paused = is_inventory_open
+	if is_inventory_open:
+		# A second finger may still be holding the movement pad when the bag opens.
+		# Clear it so closing the menu never leaves the player walking by itself.
+		active_joystick_touch = -1
+		active_look_touch = -1
+		joystick_vector = Vector2.ZERO
+		_update_joystick_visual()
 	_update_inventory_text()
 
 func _add_item(item_id: String, amount: int) -> void:
@@ -2406,6 +2455,11 @@ func _load_game() -> void:
 	var pos: Variant = data.get("player_position", [])
 	if pos is Array and pos.size() == 3:
 		var restored_position: Vector3 = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		var saved_horizontal: Vector2 = Vector2(restored_position.x, restored_position.z)
+		if saved_horizontal.length() > WORLD_RADIUS - 4.0:
+			saved_horizontal = saved_horizontal.normalized() * (WORLD_RADIUS - 4.0)
+			restored_position.x = saved_horizontal.x
+			restored_position.z = saved_horizontal.y
 		var terrain_height: float = _height_at(restored_position.x, restored_position.z)
 		# Old saves can contain a position recorded after a fall-through. Never
 		# restore the player below the current collision surface.
@@ -2413,6 +2467,7 @@ func _load_game() -> void:
 			restored_position.y = terrain_height + 0.20
 		player.global_position = restored_position
 		player.velocity = Vector3.ZERO
+		_constrain_player_to_world()
 	# Resource IDs and regrowth coordinates belong to a particular generated layout.
 	# Preserve inventory, survival, buildings and player progress, but regenerate nodes
 	# when loading a save made against the previous terrain layout.

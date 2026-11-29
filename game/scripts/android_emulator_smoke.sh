@@ -63,6 +63,11 @@ fi
 grep -E "mResumedActivity|topResumedActivity" game/build/android-activities.txt
 grep -Fq "SCREEN_ORIENTATION_LANDSCAPE" game/build/android-activities.txt || { echo "::error::Android activity did not request landscape orientation."; exit 1; }
 test -s game/build/android-emulator-screenshot.png || { echo "::error::Android emulator screenshot was not captured."; exit 1; }
+if grep -E "Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS|SceneShaderGLES3: Program linking failed|CanvasShaderGLES3: Program linking failed|SkyShaderGLES3: Program linking failed" game/build/android-emulator-logcat.txt; then
+  echo "::error::Android GLES shader compilation failed; the gameplay frame cannot be trusted."
+  exit 1
+fi
+python3 game/scripts/verify_screenshot.py game/build/android-emulator-screenshot.png
 if adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1; then
   adb pull /sdcard/window.xml game/build/android-window.xml >/dev/null 2>&1 || true
   if grep -Eiq "Viewing full screen|Got it" game/build/android-window.xml; then

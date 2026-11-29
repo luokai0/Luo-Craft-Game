@@ -60,6 +60,45 @@ func _run() -> void:
 	var ground_hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(ground_query)
 	if ground_hit.is_empty() or ground_hit.get("collider") != terrain_body:
 		failures.append("terrain collision ray does not hit ValleyTerrain at the player spawn")
+	# HUD buttons occupy this right-side region. _input must not capture their
+	# touch before GUI Controls can consume it.
+	var hud_touch := InputEventScreenTouch.new()
+	hud_touch.index = 7
+	hud_touch.position = Vector2(1030.0, 430.0)
+	hud_touch.pressed = true
+	game.call("_input", hud_touch)
+	if int(game.get("active_look_touch")) != -1:
+		failures.append("HUD button touch was incorrectly captured as camera-look input")
+	game.call("_unhandled_input", hud_touch)
+	if int(game.get("active_look_touch")) != 7:
+		failures.append("unhandled world touch did not begin camera-look input")
+	hud_touch.pressed = false
+	game.call("_unhandled_input", hud_touch)
+	if int(game.get("active_look_touch")) != -1:
+		failures.append("camera-look touch was not released")
+	# A menu opened while the movement finger is down must clear stale input.
+	game.set("active_joystick_touch", 3)
+	game.set("joystick_vector", Vector2(1.0, 0.0))
+	game.call("_toggle_inventory")
+	if int(game.get("active_joystick_touch")) != -1 or Vector2(game.get("joystick_vector")).length() > 0.001:
+		failures.append("opening inventory did not clear active movement touch")
+	game.call("_toggle_inventory")
+	# The player must never leave the finite terrain or remain below its surface.
+	var safe_radius: float = float(game.get("WORLD_RADIUS")) - 4.0
+	spawned_player.global_position = Vector3(safe_radius + 30.0, spawn_height, 0.0)
+	spawned_player.velocity = Vector3(5.0, 0.0, 0.0)
+	game.call("_constrain_player_to_world")
+	if Vector2(spawned_player.global_position.x, spawned_player.global_position.z).length() > safe_radius + 0.01:
+		failures.append("player escaped the generated world boundary")
+	if absf(spawned_player.velocity.x) > 0.01 or absf(spawned_player.velocity.z) > 0.01:
+		failures.append("world boundary did not stop outward player velocity")
+	spawned_player.global_position = Vector3(0.0, spawn_height - 20.0, 0.0)
+	spawned_player.velocity = Vector3(0.0, -12.0, 0.0)
+	game.call("_constrain_player_to_world")
+	if spawned_player.global_position.y < spawn_height - 0.01 or spawned_player.velocity.length() > 0.01:
+		failures.append("fall recovery did not return player to safe grounded spawn")
+	spawned_player.global_position = Vector3(0.0, spawn_height + 0.20, 0.0)
+	spawned_player.velocity = Vector3.ZERO
 	if spawned_player.get_node_or_null("ScoutVisual/FieldTunic") == null or spawned_player.get_node_or_null("ScoutVisual/TrailPack") == null:
 		failures.append("player visual is still missing the scout model")
 	if spawned_player.get_node_or_null("ScoutVisual") == null:
