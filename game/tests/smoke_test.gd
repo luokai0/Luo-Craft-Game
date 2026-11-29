@@ -99,6 +99,11 @@ func _run() -> void:
 		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
 	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
 		failures.append("secondary stone-circle landmark is missing")
+	var moss_patches: MultiMeshInstance3D = game.get_node("World/ForestMossPatches") as MultiMeshInstance3D
+	if moss_patches == null or moss_patches.multimesh.instance_count < 140:
+		failures.append("forest floor moss detail layer is missing")
+	if game.get_node_or_null("World/FallenForestLogs") == null or game.get_node_or_null("World/RiverbankReeds") == null:
+		failures.append("fallen logs or river reeds are missing")
 	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
 	if game.get_tree().get_nodes_in_group("transient_feedback").size() != 1:
 		failures.append("gather feedback particles did not spawn")

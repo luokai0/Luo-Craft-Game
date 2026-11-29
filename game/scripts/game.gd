@@ -35,6 +35,9 @@ var sky_material: ProceduralSkyMaterial
 var grass_detail_instances: MultiMeshInstance3D
 var wildflower_instances: MultiMeshInstance3D
 var understory_instances: MultiMeshInstance3D
+var forest_floor_instances: MultiMeshInstance3D
+var fallen_log_instances: MultiMeshInstance3D
+var river_reed_instances: MultiMeshInstance3D
 var world_root: Node3D
 var ui_layer: CanvasLayer
 var hud: Control
@@ -95,6 +98,8 @@ var trail_material: StandardMaterial3D
 var shore_material: StandardMaterial3D
 var fern_material: StandardMaterial3D
 var rune_material: StandardMaterial3D
+var moss_patch_material: StandardMaterial3D
+var reed_material: StandardMaterial3D
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
 
@@ -132,6 +137,8 @@ func _ready() -> void:
 	_scatter_ground_details()
 	_scatter_wildflowers()
 	_scatter_ferns()
+	_scatter_forest_floor_details()
+	_scatter_river_reeds()
 	_create_whispering_stone_circle(Vector2(-43.0, 34.0))
 	_scatter_wildlife()
 	_create_player()
@@ -260,6 +267,10 @@ func _create_materials() -> void:
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.08, 0.42, 0.34)
 	rune_material.emission_energy_multiplier = 0.65
+	moss_patch_material = _material(Color.WHITE, 1.0)
+	moss_patch_material.vertex_color_use_as_albedo = true
+	reed_material = _material(Color.WHITE, 0.94)
+	reed_material.vertex_color_use_as_albedo = true
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
 	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
 	flame_material.emission_enabled = true
@@ -684,6 +695,103 @@ func _scatter_ferns() -> void:
 	understory_instances.material_override = fern_material
 	world_root.add_child(understory_instances)
 
+
+
+func _scatter_forest_floor_details() -> void:
+	var detail_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	detail_rng.seed = WORLD_SEED + 1301
+	var centers: Array[Vector2] = [
+		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
+		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
+	]
+	var moss_multi: MultiMesh = MultiMesh.new()
+	moss_multi.transform_format = MultiMesh.TRANSFORM_3D
+	moss_multi.use_colors = true
+	var moss_mesh: SphereMesh = SphereMesh.new()
+	moss_mesh.radius = 0.85
+	moss_mesh.height = 0.20
+	moss_mesh.radial_segments = 7
+	moss_mesh.rings = 3
+	moss_multi.mesh = moss_mesh
+	moss_multi.instance_count = 150
+	for i in range(moss_multi.instance_count):
+		var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
+		var angle: float = detail_rng.randf_range(0.0, TAU)
+		var radius: float = detail_rng.randf_range(4.0, 17.0)
+		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
+			point = center
+		var scale_x: float = detail_rng.randf_range(0.7, 1.8)
+		var scale_z: float = detail_rng.randf_range(0.7, 1.6)
+		var transform: Transform3D = Transform3D(Basis(Vector3.UP, detail_rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, 0.16, scale_z)), Vector3(point.x, _height_at(point.x, point.y) + 0.025, point.y))
+		moss_multi.set_instance_transform(i, transform)
+		var tint: float = detail_rng.randf_range(0.72, 1.12)
+		moss_multi.set_instance_color(i, Color(0.18 * tint, 0.29 * tint, 0.16 * tint))
+	forest_floor_instances = MultiMeshInstance3D.new()
+	forest_floor_instances.name = "ForestMossPatches"
+	forest_floor_instances.multimesh = moss_multi
+	forest_floor_instances.material_override = moss_patch_material
+	world_root.add_child(forest_floor_instances)
+
+	var log_multi: MultiMesh = MultiMesh.new()
+	log_multi.transform_format = MultiMesh.TRANSFORM_3D
+	log_multi.use_colors = true
+	var log_mesh: CylinderMesh = CylinderMesh.new()
+	log_mesh.top_radius = 0.13
+	log_mesh.bottom_radius = 0.18
+	log_mesh.height = 2.8
+	log_mesh.radial_segments = 6
+	log_multi.mesh = log_mesh
+	log_multi.instance_count = 16
+	for i in range(log_multi.instance_count):
+		var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
+		var angle: float = detail_rng.randf_range(0.0, TAU)
+		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * detail_rng.randf_range(5.0, 15.0)
+		var rotation: float = detail_rng.randf_range(0.0, TAU)
+		var basis: Basis = Basis(Vector3.UP, rotation) * Basis(Vector3.RIGHT, PI * 0.5)
+		basis = basis.scaled(Vector3(1.0, detail_rng.randf_range(0.8, 1.4), 1.0))
+		log_multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.22, point.y)))
+		var tint: float = detail_rng.randf_range(0.78, 1.08)
+		log_multi.set_instance_color(i, Color(0.42 * tint, 0.29 * tint, 0.18 * tint))
+	var logs: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	logs.name = "FallenForestLogs"
+	logs.multimesh = log_multi
+	logs.material_override = trunk_material
+	trunk_material.vertex_color_use_as_albedo = true
+	fallen_log_instances = logs
+	world_root.add_child(logs)
+
+
+func _scatter_river_reeds() -> void:
+	var reed_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	reed_rng.seed = WORLD_SEED + 1559
+	var multi: MultiMesh = MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	var reed_mesh: CylinderMesh = CylinderMesh.new()
+	reed_mesh.top_radius = 0.008
+	reed_mesh.bottom_radius = 0.035
+	reed_mesh.height = 0.92
+	reed_mesh.radial_segments = 5
+	multi.mesh = reed_mesh
+	multi.instance_count = 108
+	for i in range(multi.instance_count):
+		var z: float = reed_rng.randf_range(-82.0, 82.0)
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		var x: float = _river_center(z) + side * reed_rng.randf_range(4.0, 5.8)
+		var angle: float = reed_rng.randf_range(0.0, TAU)
+		var lean: float = reed_rng.randf_range(-0.28, 0.28)
+		var basis: Basis = Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, lean)
+		var scale_value: float = reed_rng.randf_range(0.65, 1.3)
+		basis = basis.scaled(Vector3(scale_value, scale_value, scale_value))
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(x, _height_at(x, z) + 0.40, z)))
+		var tint: float = reed_rng.randf_range(0.78, 1.15)
+		multi.set_instance_color(i, Color(0.31 * tint, 0.48 * tint, 0.24 * tint))
+	river_reed_instances = MultiMeshInstance3D.new()
+	river_reed_instances.name = "RiverbankReeds"
+	river_reed_instances.multimesh = multi
+	river_reed_instances.material_override = reed_material
+	world_root.add_child(river_reed_instances)
 
 func _create_whispering_stone_circle(location: Vector2) -> void:
 	var circle: Node3D = Node3D.new()
