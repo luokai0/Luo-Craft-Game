@@ -110,10 +110,10 @@ var deer_dark_material: StandardMaterial3D
 var water_material: Material
 var trail_material: StandardMaterial3D
 var shore_material: StandardMaterial3D
-var fern_material: StandardMaterial3D
+var fern_material: Material
 var rune_material: StandardMaterial3D
 var moss_patch_material: StandardMaterial3D
-var reed_material: StandardMaterial3D
+var reed_material: Material
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
 
@@ -396,16 +396,22 @@ func _create_materials() -> void:
 	trail_material = _material(Color(0.25, 0.22, 0.16), 0.98)
 	shore_material = _material(Color.WHITE, 0.94)
 	shore_material.vertex_color_use_as_albedo = true
-	fern_material = _material(Color.WHITE, 0.94)
-	fern_material.vertex_color_use_as_albedo = true
+	var fern_sway: ShaderMaterial = ShaderMaterial.new()
+	fern_sway.shader = load("res://shaders/foliage_sway.gdshader") as Shader
+	fern_sway.set_shader_parameter("sway_strength", 0.055)
+	fern_sway.set_shader_parameter("sway_speed", 0.82)
+	fern_material = fern_sway
 	rune_material = _material(Color(0.32, 0.76, 0.68), 0.32)
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.08, 0.42, 0.34)
 	rune_material.emission_energy_multiplier = 0.65
 	moss_patch_material = _material(Color.WHITE, 1.0)
 	moss_patch_material.vertex_color_use_as_albedo = true
-	reed_material = _material(Color.WHITE, 0.94)
-	reed_material.vertex_color_use_as_albedo = true
+	var reed_sway: ShaderMaterial = ShaderMaterial.new()
+	reed_sway.shader = load("res://shaders/foliage_sway.gdshader") as Shader
+	reed_sway.set_shader_parameter("sway_strength", 0.085)
+	reed_sway.set_shader_parameter("sway_speed", 1.08)
+	reed_material = reed_sway
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
 	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
 	flame_material.emission_enabled = true
@@ -679,11 +685,22 @@ func _create_mosslight_falls() -> void:
 	var left_bottom: Vector3 = Vector3(center_x - half_width, downstream_y, 42.0)
 	var right_bottom: Vector3 = Vector3(center_x + half_width, downstream_y, 42.0)
 	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(0.0, 0.0))
 	surface.add_vertex(left_top)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(0.0, 1.0))
 	surface.add_vertex(left_bottom)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(1.0, 0.0))
 	surface.add_vertex(right_top)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(1.0, 0.0))
 	surface.add_vertex(right_top)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(0.0, 1.0))
 	surface.add_vertex(left_bottom)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.set_uv(Vector2(1.0, 1.0))
 	surface.add_vertex(right_bottom)
 	surface.generate_normals()
 	var falls: Node3D = Node3D.new()
@@ -691,12 +708,10 @@ func _create_mosslight_falls() -> void:
 	var curtain: MeshInstance3D = MeshInstance3D.new()
 	curtain.name = "WaterCurtain"
 	curtain.mesh = surface.commit()
-	var falls_material: StandardMaterial3D = _material(Color(0.78, 0.91, 0.94, 0.72), 0.18)
-	falls_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	falls_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	falls_material.emission_enabled = true
-	falls_material.emission = Color(0.10, 0.23, 0.25)
-	falls_material.emission_energy_multiplier = 0.28
+	var falls_material: ShaderMaterial = ShaderMaterial.new()
+	falls_material.shader = load("res://shaders/waterfall.gdshader") as Shader
+	falls_material.set_shader_parameter("water_tint", Color(0.78, 0.91, 0.94, 0.72))
+	falls_material.set_shader_parameter("flow_speed", 0.92)
 	curtain.material_override = falls_material
 	falls.add_child(curtain)
 	var mist: CPUParticles3D = CPUParticles3D.new()

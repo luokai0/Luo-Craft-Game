@@ -382,6 +382,8 @@ func _run() -> void:
 	var reed_layer: MultiMeshInstance3D = game.get_node_or_null("World/RiverbankReeds") as MultiMeshInstance3D
 	if reed_layer == null or reed_layer.multimesh.instance_count < 90:
 		failures.append("riverbank reed layer is missing or too sparse")
+	if not (game.get("fern_material") is ShaderMaterial) or not (game.get("reed_material") is ShaderMaterial):
+		failures.append("forest and riverbank foliage are missing shared wind-sway materials")
 	if game.get_node_or_null("World/MosslightFalls/WaterCurtain") == null:
 		failures.append("river waterfall curtain is missing")
 	if int(game.get("nature_models_loaded")) < 9:
@@ -395,6 +397,14 @@ func _run() -> void:
 	var falls_bottom: float = float(game.call("_height_at", falls_center, 44.0))
 	if falls_top < falls_bottom + 0.8:
 		failures.append("river waterfall does not have a readable elevation drop")
+	var waterfall_curtain: MeshInstance3D = game.get_node("World/MosslightFalls/WaterCurtain") as MeshInstance3D
+	if waterfall_curtain.material_override is not ShaderMaterial:
+		failures.append("waterfall is missing its animated Compatibility-safe material")
+	else:
+		var waterfall_arrays: Array = (waterfall_curtain.mesh as ArrayMesh).surface_get_arrays(0)
+		var waterfall_uvs: PackedVector2Array = waterfall_arrays[Mesh.ARRAY_TEX_UV]
+		if waterfall_uvs.size() != 6:
+			failures.append("waterfall curtain is missing its vertical flow UVs")
 	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
 	if understory == null or understory.multimesh.instance_count < 300:
 		failures.append("forest understory instancing is missing")

@@ -643,3 +643,10 @@ These are implementation choices, not claims of physical-device performance. The
 - Decorative ground grass, wildflowers and deer use dedicated deterministic random streams so adding or adjusting decorative detail does not reshuffle harvestable resource positions.
 - The shrine and stone circle receive smooth, level foundation pads in the shared terrain function; the pads blend back into the surrounding land rather than adding floating flat platforms.
 - Resource IDs and the authored tree/rock/plant counts remain unchanged. The pass does not add harvestables or move the authored landmarks.
+
+
+### 11.3 Waterfall motion and shared vegetation wind
+
+- The waterfall curtain now has vertical UVs and a restrained time-scrolling streak shader. The shader uses alpha prepass and does not depend on screen-space refraction.
+- Fern and reed MultiMeshes share one wind-sway shader with separate amplitude/speed parameters. Sway is vertex-driven, so it does not create per-instance Nodes or per-frame CPU transform updates.
+- The waterfall and foliage materials remain renderer-compatible and are covered by import/smoke checks. Physical GPU cost still requires Android profiling.
