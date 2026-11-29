@@ -160,7 +160,7 @@ jobs:
               if anchor not in lines:
                   raise SystemExit("Could not locate the display settings for emulator frame-pacing override")
               lines.insert(lines.index(anchor) + 1, key + "false")
-          project.write_text("\\n".join(lines) + "\\n")
+          project.write_text("\n".join(lines) + "\n")
           PY
           godot --headless --path . --export-debug "Android" build/LuoCraftGame-emulator.apk
           test -s build/LuoCraftGame-emulator.apk
