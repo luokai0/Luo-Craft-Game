@@ -295,10 +295,8 @@ func _run() -> void:
 		failures.append("fall recovery did not return player to safe grounded spawn")
 	spawned_player.global_position = Vector3(0.0, spawn_height + 0.20, 0.0)
 	spawned_player.velocity = Vector3.ZERO
-	if spawned_player.get_node_or_null("ScoutVisual/FieldTunic") == null or spawned_player.get_node_or_null("ScoutVisual/TrailPack") == null:
-		failures.append("player visual is still missing the scout model")
-	if spawned_player.get_node_or_null("ScoutVisual") == null:
-		failures.append("player visual root is missing")
+	if spawned_player.get_node_or_null("HornedKangarooMan/Torso") == null or spawned_player.get_node_or_null("HornedKangarooMan/HornLeft") == null:
+		failures.append("player visual root is missing the horned humanoid avatar")
 	if game.get("player_arm_pivots").size() != 2 or game.get("player_leg_pivots").size() != 2:
 		failures.append("player walk-cycle limb pivots are incomplete")
 	if game.get_tree().get_nodes_in_group("harvestable").size() < 60:
