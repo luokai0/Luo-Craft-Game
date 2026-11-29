@@ -530,7 +530,7 @@ func _create_mosslight_falls() -> void:
 	mist_surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist.mesh = mist_mesh
 	mist.material_override = mist_surface
-	mist.position = Vector3(center_x, downstream_y + 0.18, 42.45)
+	mist.position = Vector3(center_x, downstream_y + 0.18, 44.5)
 	falls.add_child(mist)
 	world_root.add_child(falls)
 
