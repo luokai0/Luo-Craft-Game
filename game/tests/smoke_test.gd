@@ -226,6 +226,9 @@ func _run() -> void:
 		game.call("_drink_water")
 		if float(game.get("thirst")) <= 25.0:
 			failures.append("river drinking did not restore thirst at the curved bank")
+		# Restore the original build-test location; the station recipes below
+		# intentionally validate placement from the starter clearing.
+		player.global_position = Vector3(20.0, 2.0, 0.0)
 		game.call("_add_item", "wood", 12)
 		game.call("_add_item", "fiber", 8)
 		game.call("_build_shelter")
