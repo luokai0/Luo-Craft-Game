@@ -242,11 +242,26 @@ func _run() -> void:
 		var trail_vertices: PackedVector3Array = trail_arrays[Mesh.ARRAY_VERTEX]
 		var trail_normals: PackedVector3Array = trail_arrays[Mesh.ARRAY_NORMAL]
 		var trail_indices: PackedInt32Array = trail_arrays[Mesh.ARRAY_INDEX]
-		var trail_segment_count: int = (game.get("trail_points") as Array).size() - 1
-		var expected_trail_vertices: int = trail_segment_count * 22
-		var expected_trail_indices: int = trail_segment_count * 60
+		var authored_trail_points: Array = game.get("trail_points") as Array
+		var trail_point_count: int = authored_trail_points.size()
+		var trail_segment_count: int = trail_point_count - 1
+		var expected_trail_vertices: int = trail_point_count * 2
+		var expected_trail_indices: int = trail_segment_count * 6
 		if trail_vertices.size() != expected_trail_vertices or trail_indices.size() != expected_trail_indices:
-			failures.append("trail ribbon is not built from shared indexed cross-sections")
+			failures.append("trail is not a single continuous miter-joined ribbon")
+		else:
+			for point_index in range(trail_point_count):
+				var authored_point: Vector2 = authored_trail_points[point_index]
+				var left_vertex: Vector3 = trail_vertices[point_index * 2]
+				var right_vertex: Vector3 = trail_vertices[point_index * 2 + 1]
+				var cross_section_center: Vector2 = Vector2((left_vertex.x + right_vertex.x) * 0.5, (left_vertex.z + right_vertex.z) * 0.5)
+				if cross_section_center.distance_to(authored_point) > 0.001:
+					failures.append("trail miter join drifted away from authored waypoint %d" % point_index)
+				var left_offset: float = Vector2(left_vertex.x - authored_point.x, left_vertex.z - authored_point.y).length()
+				var right_offset: float = Vector2(right_vertex.x - authored_point.x, right_vertex.z - authored_point.y).length()
+				if left_offset > 2.56 or right_offset > 2.56 or left_offset < 1.20 or right_offset < 1.20:
+					failures.append("trail miter width exceeded its safe join limit at waypoint %d" % point_index)
+					break
 		if trail_normals.size() != trail_vertices.size():
 			failures.append("trail smooth-normal data does not match its indexed vertices")
 		else:

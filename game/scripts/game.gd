@@ -705,41 +705,58 @@ func _create_world_landmarks() -> void:
 
 
 func _create_trail() -> void:
+	if trail_points.size() < 2:
+		return
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_width: float = 1.28
-	var rows_per_segment: int = 11
+	var miter_limit: float = 2.0
+	# One cross-section per authored point. The summed edge normals form a
+	# miter join, keeping both trail edges continuous through every bend.
+	for point_index in range(trail_points.size()):
+		var center: Vector2 = trail_points[point_index]
+		var side: Vector2
+		if point_index == 0:
+			var first_direction: Vector2 = (trail_points[1] - center).normalized()
+			side = Vector2(-first_direction.y, first_direction.x)
+		elif point_index == trail_points.size() - 1:
+			var last_direction: Vector2 = (center - trail_points[point_index - 1]).normalized()
+			side = Vector2(-last_direction.y, last_direction.x)
+		else:
+			var incoming: Vector2 = (center - trail_points[point_index - 1]).normalized()
+			var outgoing: Vector2 = (trail_points[point_index + 1] - center).normalized()
+			var incoming_side: Vector2 = Vector2(-incoming.y, incoming.x)
+			var outgoing_side: Vector2 = Vector2(-outgoing.y, outgoing.x)
+			var miter_sum: Vector2 = incoming_side + outgoing_side
+			if miter_sum.length_squared() < 0.0001:
+				side = outgoing_side * half_width
+			else:
+				var miter_direction: Vector2 = miter_sum.normalized()
+				var projection: float = maxf(absf(miter_direction.dot(outgoing_side)), 0.001)
+				var miter_length: float = minf(half_width / projection, half_width * miter_limit)
+				side = miter_direction * miter_length
+		if point_index == 0 or point_index == trail_points.size() - 1:
+			side *= half_width
+		var left_x: float = center.x + side.x
+		var left_z: float = center.y + side.y
+		var right_x: float = center.x - side.x
+		var right_z: float = center.y - side.y
+		surface.set_color(Color(0.31, 0.27, 0.19))
+		surface.add_vertex(Vector3(left_x, _height_at(left_x, left_z) + 0.12, left_z))
+		surface.set_color(Color(0.31, 0.27, 0.19))
+		surface.add_vertex(Vector3(right_x, _height_at(right_x, right_z) + 0.12, right_z))
+	# Connect consecutive mitered cross-sections into one continuous ribbon.
 	for segment_index in range(trail_points.size() - 1):
-		var start: Vector2 = trail_points[segment_index]
-		var finish: Vector2 = trail_points[segment_index + 1]
-		var direction: Vector2 = (finish - start).normalized()
-		var side: Vector2 = Vector2(-direction.y, direction.x)
-		var segment_base: int = segment_index * rows_per_segment * 2
-		# Emit each cross-section once so neighboring trail quads share normals.
-		for row in range(rows_per_segment):
-			var t: float = float(row) / float(rows_per_segment - 1)
-			var center: Vector2 = start.lerp(finish, t)
-			var left_x: float = center.x + side.x * half_width
-			var left_z: float = center.y + side.y * half_width
-			var right_x: float = center.x - side.x * half_width
-			var right_z: float = center.y - side.y * half_width
-			surface.set_color(Color(0.31, 0.27, 0.19))
-			surface.add_vertex(Vector3(left_x, _height_at(left_x, left_z) + 0.12, left_z))
-			surface.set_color(Color(0.31, 0.27, 0.19))
-			surface.add_vertex(Vector3(right_x, _height_at(right_x, right_z) + 0.12, right_z))
-		# The previous strip order faced down; use the same +Y winding as land
-		# and river, retaining the original path and width.
-		for step_index in range(rows_per_segment - 1):
-			var left_top: int = segment_base + step_index * 2
-			var right_top: int = left_top + 1
-			var left_bottom: int = left_top + 2
-			var right_bottom: int = left_top + 3
-			surface.add_index(left_top)
-			surface.add_index(right_top)
-			surface.add_index(left_bottom)
-			surface.add_index(right_top)
-			surface.add_index(right_bottom)
-			surface.add_index(left_bottom)
+		var left_top: int = segment_index * 2
+		var right_top: int = left_top + 1
+		var left_bottom: int = left_top + 2
+		var right_bottom: int = left_top + 3
+		surface.add_index(left_top)
+		surface.add_index(right_top)
+		surface.add_index(left_bottom)
+		surface.add_index(right_top)
+		surface.add_index(right_bottom)
+		surface.add_index(left_bottom)
 	surface.generate_normals()
 	var trail: MeshInstance3D = MeshInstance3D.new()
 	trail.name = "MosslightTrail"
