@@ -257,9 +257,29 @@ func _run() -> void:
 	var ground_details: MultiMeshInstance3D = game.get_node("World/GroundDetails") as MultiMeshInstance3D
 	if ground_details.multimesh.instance_count < 400:
 		failures.append("instanced ground detail population is missing")
+	var grass_points: Array = ground_details.get_meta("placement_points", []) as Array
+	if grass_points.size() != ground_details.multimesh.instance_count:
+		failures.append("meadow grass placement diagnostics do not match the rendered instance count")
+	for grass_point_value in grass_points:
+		if not bool(game.call("_is_meadow_detail_point_valid", grass_point_value)):
+			failures.append("grass detail escaped the open meadow biome mask")
+			break
 	var wildflowers: MultiMeshInstance3D = game.get_node("World/WildflowerDrifts") as MultiMeshInstance3D
 	if wildflowers == null or wildflowers.multimesh.instance_count < 150:
 		failures.append("wildflower ground-cover family is missing")
+	else:
+		var flower_points: Array = wildflowers.get_meta("placement_points", []) as Array
+		if flower_points.size() != wildflowers.multimesh.instance_count:
+			failures.append("wildflower placement diagnostics do not match the rendered instance count")
+		for i in range(flower_points.size()):
+			var flower_point: Vector2 = flower_points[i]
+			if not bool(game.call("_is_meadow_detail_point_valid", flower_point)):
+				failures.append("wildflower escaped the open meadow biome mask")
+				break
+			for j in range(i + 1, flower_points.size()):
+				if flower_point.distance_to(flower_points[j]) < 1.34:
+					failures.append("wildflower drifts violate their minimum spacing")
+					break
 	if not (game.get("water_material") is ShaderMaterial):
 		failures.append("river water is missing its Compatibility-safe animated shader")
 	else:
@@ -470,6 +490,9 @@ func _run() -> void:
 			if float(game.call("_distance_to_trail", fern_point)) < 3.95:
 				failures.append("forest fern placement overlaps the main trail clearance")
 				break
+			if float(sampler.call("moisture_at", fern_point.x, fern_point.y)) < 0.30:
+				failures.append("forest fern escaped its damp understory habitat")
+				break
 	var tree_points: Array = game.get("forest_tree_points")
 	if tree_points.size() < 50:
 		failures.append("clustered forest placement is incomplete")
@@ -512,10 +535,35 @@ func _run() -> void:
 		if plant_river_distance < plant_bank_distance + 0.55 or plant_river_distance > plant_bank_distance + 3.0:
 			failures.append("riverbank resource plant is not placed in its moisture shelf")
 			break
+	var plant_points_for_spacing: Array = game.get("river_plant_points") as Array
+	for i in range(plant_points_for_spacing.size()):
+		for j in range(i + 1, plant_points_for_spacing.size()):
+			if plant_points_for_spacing[i].distance_to(plant_points_for_spacing[j]) < 2.09:
+				failures.append("riverbank resource plants violate their minimum spacing")
+				break
 
 	var moss_patches: MultiMeshInstance3D = game.get_node("World/ForestMossPatches") as MultiMeshInstance3D
 	if moss_patches == null or moss_patches.multimesh.instance_count < 140:
 		failures.append("forest floor moss detail layer is missing")
+	else:
+		var moss_points: Array = moss_patches.get_meta("placement_points", []) as Array
+		for moss_point_value in moss_points:
+			var moss_point: Vector2 = moss_point_value
+			if float(sampler.call("moisture_at", moss_point.x, moss_point.y)) < 0.36:
+				failures.append("moss patch escaped its damp forest-floor habitat")
+				break
+	var pebble_points_for_spacing: Array = (game.get_node("World/RiverbankPebbles") as MultiMeshInstance3D).get_meta("placement_points", []) as Array
+	for i in range(pebble_points_for_spacing.size()):
+		for j in range(i + 1, pebble_points_for_spacing.size()):
+			if pebble_points_for_spacing[i].distance_to(pebble_points_for_spacing[j]) < 0.61:
+				failures.append("riverbank pebbles overlap instead of forming separated shore clusters")
+				break
+	var reed_points_for_spacing: Array = (game.get_node("World/RiverbankReeds") as MultiMeshInstance3D).get_meta("placement_points", []) as Array
+	for i in range(reed_points_for_spacing.size()):
+		for j in range(i + 1, reed_points_for_spacing.size()):
+			if reed_points_for_spacing[i].distance_to(reed_points_for_spacing[j]) < 0.81:
+				failures.append("riverbank reeds violate their minimum spacing")
+				break
 	if game.get_node_or_null("World/FallenForestLogs") == null or game.get_node_or_null("World/RiverbankReeds") == null:
 		failures.append("fallen logs or river reeds are missing")
 	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
@@ -635,7 +683,7 @@ func _run() -> void:
 		failures.append("version 7 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
-	if int(save_data.get("world_generation_version", 0)) != 5:
+	if int(save_data.get("world_generation_version", 0)) != 6:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

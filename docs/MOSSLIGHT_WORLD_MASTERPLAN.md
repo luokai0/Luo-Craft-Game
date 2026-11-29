@@ -700,3 +700,16 @@ These are implementation choices, not claims of physical-device performance. The
 - Keep the shader opaque, texture-free and low instruction-count: no screen reads, refraction, discard, alpha blending or per-pixel branches.
 - Preserve the existing color masks for meadow, wet moss, riverbank soil and exposed rock; the shader adds restrained tonal/roughness variation rather than replacing the biome palette.
 - Validate one UV per terrain vertex, shader resource assignment and explicit shader compilation in CI. CI must fail if the Godot shader compiler emits a shader error.
+
+
+### 11.9 Biome-aware scatter, stable placement streams and terrain alignment
+
+- Give tree, ridge-rock and river-plant placement independent seeded random streams. Cosmetic grass and flower calls must not perturb gameplay-resource positions.
+- Preserve the existing resource counts and ID prefixes/order; generation version 6 records the new deterministic placement layout.
+- Define the six forest cluster centers once and derive a continuous forest-influence mask from distance to those centers.
+- Place meadow grass and wildflowers only in open, walkable meadow space: outside spawn exclusion, trail, river and landmark clearances, below the slope limit and outside the forest interior mask.
+- Keep flowers in distinct drifts with a minimum center spacing; keep grass as a denser low-cost MultiMesh family.
+- Keep ferns in forest pockets only when moisture is sufficient; keep moss patches on damp forest floor; keep reeds and pebbles on the solved riverbank shelves.
+- Align ground-cover instances to the sampled terrain normal (with species-appropriate lean) so moss, grass, flowers, pebbles and reeds sit with the land rather than hovering on a flat world-up plane.
+- Keep trees upright for readability and existing trunk collision; preserve the partial terrain tilt on rock outcrop clusters.
+- Add placement-point metadata to each MultiMesh family and headless checks for biome masks, moisture, spacing, resource bank placement and minimum family counts.
