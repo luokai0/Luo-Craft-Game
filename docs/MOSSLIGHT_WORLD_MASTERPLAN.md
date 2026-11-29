@@ -161,7 +161,7 @@ Work:
 - Keep a safe, smooth spawn pad and preserve the existing valley centerline.
 
 **Resolution strategy:**
-- Current render spacing is about 1.77 units. The target design is a 1-unit collision sample interval (185 × 185 samples across the 184-unit width) and a finer visual surface near the player.
+- Current render spacing is about 1.77 units. The first integrated implementation uses a shared 257 × 257 render/collision grid across the 184-unit width (about 0.719 units per sample). This keeps visual and collision sampling identical while avoiding chunk seams.
 - Evaluate an 8 × 8 terrain-chunk layout with approximately 23-unit chunks. Candidate render LOD spacing: 0.5 units near, 1 unit mid, 2 units far, 4 units horizon. These are design targets to benchmark, not permission to ship an unprofiled mesh.
 - Use a seam strategy (shared boundary sampling, stitch indices or hidden skirts) and verify there are no cracks at every LOD transition.
 - If chunking costs more CPU or draw calls than it saves on the target phone, retain one mesh and use a simpler higher-resolution grid. Measured results decide.

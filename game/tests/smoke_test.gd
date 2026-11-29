@@ -110,12 +110,12 @@ func _run() -> void:
 				var maximum_grid_position_error: float = 0.0
 				var terrain_extent: float = float(game.get("WORLD_RADIUS"))
 				for vertex in terrain_vertices:
-					var mapped_x: int = clampi(roundi((vertex.x + terrain_extent) / expected_sample_spacing), 0, 104)
-					var mapped_z: int = clampi(roundi((vertex.z + terrain_extent) / expected_sample_spacing), 0, 104)
+					var mapped_x: int = clampi(roundi((vertex.x + terrain_extent) / expected_sample_spacing), 0, terrain_segments)
+					var mapped_z: int = clampi(roundi((vertex.z + terrain_extent) / expected_sample_spacing), 0, terrain_segments)
 					var expected_x: float = -terrain_extent + float(mapped_x) * expected_sample_spacing
 					var expected_z: float = -terrain_extent + float(mapped_z) * expected_sample_spacing
 					maximum_grid_position_error = maxf(maximum_grid_position_error, Vector2(vertex.x - expected_x, vertex.z - expected_z).length())
-					var mapped_index: int = mapped_z * 105 + mapped_x
+					var mapped_index: int = mapped_z * terrain_width + mapped_x
 					maximum_coordinate_mapped_delta = maxf(maximum_coordinate_mapped_delta, absf(collider_heights[mapped_index] - vertex.y))
 				if maximum_coordinate_mapped_delta > 0.0001 or maximum_grid_position_error > 0.0001:
 					failures.append("terrain spatial parity mismatch height=%.5f m grid=%.5f m" % [maximum_coordinate_mapped_delta, maximum_grid_position_error])
