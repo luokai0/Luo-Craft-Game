@@ -294,6 +294,7 @@ func _run() -> void:
 				failures.append("resource regrowth did not restore a harvested node")
 	else:
 		failures.append("inventory API missing")
+	game.set("world_day", 12)
 	game.call("_save_game")
 	if not FileAccess.file_exists("user://luo_craft_save.json"):
 		failures.append("save file was not written")
@@ -315,8 +316,10 @@ func _run() -> void:
 	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
 		failures.append("saved campfire did not restore")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 6:
-		failures.append("version 6 save data was not written")
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 7:
+		failures.append("version 7 save data was not written")
+	if int(game.get("world_day")) != 12:
+		failures.append("world day did not survive save and reload")
 	if int(save_data.get("world_generation_version", 0)) != 4:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
