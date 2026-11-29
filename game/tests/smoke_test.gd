@@ -75,6 +75,13 @@ func _run() -> void:
 		failures.append("river channel is not carved below its banks")
 	if game.get_node_or_null("World/RiverbankPebbles") == null:
 		failures.append("riverbank detail layer is missing")
+	if game.get_node_or_null("World/MosslightFalls/WaterCurtain") == null:
+		failures.append("river waterfall curtain is missing")
+	var falls_center: float = float(game.call("_river_center", 42.0))
+	var falls_top: float = float(game.call("_height_at", falls_center, 40.0))
+	var falls_bottom: float = float(game.call("_height_at", falls_center, 44.0))
+	if falls_top < falls_bottom + 0.8:
+		failures.append("river waterfall does not have a readable elevation drop")
 	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
 	if understory == null or understory.multimesh.instance_count < 300:
 		failures.append("forest understory instancing is missing")
@@ -205,7 +212,7 @@ func _run() -> void:
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
 	if not save_data is Dictionary or int(save_data.get("version", 0)) != 6:
 		failures.append("version 6 save data was not written")
-	if int(save_data.get("world_generation_version", 0)) != 3:
+	if int(save_data.get("world_generation_version", 0)) != 4:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

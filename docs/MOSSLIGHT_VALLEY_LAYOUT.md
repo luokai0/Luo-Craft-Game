@@ -8,7 +8,7 @@ The route is a guide, not a forced corridor. Resource pockets and forest loops s
 ## Spatial composition
 
 - **Starting clearing (0, 0):** low-density grass and flowers, open camera sightlines, immediate access to basic materials. Keep the first 13 metres visually calm so the player can orient and learn controls.
-- **Mosslight River:** a north–south meandering watercourse with a carved channel, shallow banks and pebble deposits. It is a strong natural navigation line and divides the valley into two readable halves.
+- **Mosslight River:** a north–south meandering watercourse with a carved channel, shallow banks and pebble deposits. A deliberate 1.9-metre downstream drop forms Mosslight Falls near z = 42, giving the river a scenic focal point and a clear upper/lower valley transition.
 - **Old Timber Bridge (river crossing near z = -26):** the primary crossing and a clear visual anchor. The deck spans the full channel and remains walkable; the approach trail meets the bridge at its centre.
 - **Mosslight Trail:** a 2.5-metre-wide earth path from the starting clearing, through a gentle sequence of bends, over the bridge and up toward the shrine. Foliage scatter leaves the route legible.
 - **Wayfinder Shrine (48, -49):** the first destination landmark. Three weathered pillars, a broken lintel, a carved marker and a warm lantern give the player a reason to follow the trail. Keep a deliberate clearing around it so the silhouette reads from the approach.
@@ -37,7 +37,7 @@ Ground colour is a separate moisture/elevation lookup: dry meadow, damp moss, wa
 ## Navigation and pacing
 1. **Orient:** open clearing, readable skyline, visible river direction.
 2. **Learn:** nearby resource pockets teach gathering without pressure.
-3. **Follow:** trail bends and the bridge create a clear, optional route.
+3. **Follow:** trail bends and the bridge create a clear, optional route; the river's falls are a secondary sightline landmark.
 4. **Discover:** the shrine provides a destination and a visual reward.
 5. **Branch:** forest clusters and ridge boulder fields reward detours, then reconnect to the trail.
 

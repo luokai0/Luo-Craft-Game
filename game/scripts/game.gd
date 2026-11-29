@@ -1,7 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
-const WORLD_GENERATION_VERSION: int = 3
+const WORLD_GENERATION_VERSION: int = 4
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
@@ -132,6 +132,7 @@ func _ready() -> void:
 	_create_world_environment()
 	_create_terrain()
 	_create_river()
+	_create_mosslight_falls()
 	_create_world_landmarks()
 	_scatter_resources()
 	_scatter_ground_details()
@@ -335,7 +336,9 @@ func _height_at(x: float, z: float) -> float:
 	# Carve a shallow channel into the heightfield so the water belongs to the landform.
 	var river_distance: float = absf(x - _river_center(z))
 	var channel: float = -0.92 * (1.0 - _smooth_range(3.4, 8.2, river_distance))
-	return basin + broad + detail + ridges + channel
+	var waterfall_zone: float = 1.0 - _smooth_range(4.0, 12.0, river_distance)
+	var waterfall_drop: float = -1.9 * _smooth_range(39.0, 44.0, z) * waterfall_zone
+	return basin + broad + detail + ridges + channel + waterfall_drop
 
 func _create_terrain() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
@@ -470,6 +473,66 @@ func _scatter_wildflowers() -> void:
 	wildflower_instances.material_override = bloom_material
 	world_root.add_child(wildflower_instances)
 
+
+
+func _create_mosslight_falls() -> void:
+	var center_x: float = _river_center(42.0)
+	var upstream_y: float = _height_at(center_x, 40.0) + 0.62
+	var downstream_y: float = _height_at(center_x, 44.0) + 0.62
+	var half_width: float = 3.3
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var left_top: Vector3 = Vector3(center_x - half_width, upstream_y, 42.0)
+	var right_top: Vector3 = Vector3(center_x + half_width, upstream_y, 42.0)
+	var left_bottom: Vector3 = Vector3(center_x - half_width, downstream_y, 42.0)
+	var right_bottom: Vector3 = Vector3(center_x + half_width, downstream_y, 42.0)
+	surface.set_color(Color(0.72, 0.88, 0.91, 0.72))
+	surface.add_vertex(left_top)
+	surface.add_vertex(left_bottom)
+	surface.add_vertex(right_top)
+	surface.add_vertex(right_top)
+	surface.add_vertex(left_bottom)
+	surface.add_vertex(right_bottom)
+	surface.generate_normals()
+	var falls: Node3D = Node3D.new()
+	falls.name = "MosslightFalls"
+	var curtain: MeshInstance3D = MeshInstance3D.new()
+	curtain.name = "WaterCurtain"
+	curtain.mesh = surface.commit()
+	var falls_material: StandardMaterial3D = _material(Color(0.78, 0.91, 0.94, 0.72), 0.18)
+	falls_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	falls_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	falls_material.emission_enabled = true
+	falls_material.emission = Color(0.10, 0.23, 0.25)
+	falls_material.emission_energy_multiplier = 0.28
+	curtain.material_override = falls_material
+	falls.add_child(curtain)
+	var mist: CPUParticles3D = CPUParticles3D.new()
+	mist.name = "FallsMist"
+	mist.amount = 28
+	mist.lifetime = 1.25
+	mist.emitting = true
+	mist.direction = Vector3(0.0, 1.0, 0.0)
+	mist.spread = 180.0
+	mist.initial_velocity_min = 0.18
+	mist.initial_velocity_max = 0.88
+	mist.gravity = Vector3(0.0, -1.5, 0.0)
+	mist.scale_amount_min = 0.035
+	mist.scale_amount_max = 0.085
+	mist.color = Color(0.72, 0.87, 0.91, 0.52)
+	var mist_mesh: SphereMesh = SphereMesh.new()
+	mist_mesh.radius = 0.09
+	mist_mesh.height = 0.12
+	mist_mesh.radial_segments = 5
+	mist_mesh.rings = 3
+	var mist_surface: StandardMaterial3D = StandardMaterial3D.new()
+	mist_surface.albedo_color = Color(0.76, 0.89, 0.93, 0.52)
+	mist_surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.mesh = mist_mesh
+	mist.material_override = mist_surface
+	mist.position = Vector3(center_x, downstream_y + 0.18, 42.45)
+	falls.add_child(mist)
+	world_root.add_child(falls)
 
 func _create_world_landmarks() -> void:
 	trail_points = [
