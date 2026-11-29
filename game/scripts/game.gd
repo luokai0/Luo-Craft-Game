@@ -473,9 +473,9 @@ func _create_trail() -> void:
 			var p0: Vector2 = start.lerp(finish, t0)
 			var p1: Vector2 = start.lerp(finish, t1)
 			var left0: Vector3 = Vector3(p0.x + side.x * half_width, _height_at(p0.x + side.x * half_width, p0.y + side.y * half_width) + 0.12, p0.y + side.y * half_width)
-			var right0: Vector3 = Vector3(p0.x - side.x * half_width, _height_at(p0.x - side.x * half_width, p0.y - side.y * half_width) + 0.045, p0.y - side.y * half_width)
+			var right0: Vector3 = Vector3(p0.x - side.x * half_width, _height_at(p0.x - side.x * half_width, p0.y - side.y * half_width) + 0.12, p0.y - side.y * half_width)
 			var left1: Vector3 = Vector3(p1.x + side.x * half_width, _height_at(p1.x + side.x * half_width, p1.y + side.y * half_width) + 0.12, p1.y + side.y * half_width)
-			var right1: Vector3 = Vector3(p1.x - side.x * half_width, _height_at(p1.x - side.x * half_width, p1.y - side.y * half_width) + 0.045, p1.y - side.y * half_width)
+			var right1: Vector3 = Vector3(p1.x - side.x * half_width, _height_at(p1.x - side.x * half_width, p1.y - side.y * half_width) + 0.12, p1.y - side.y * half_width)
 			surface.set_color(Color(0.31, 0.27, 0.19))
 			surface.add_vertex(left0)
 			surface.add_vertex(left1)
@@ -663,7 +663,7 @@ func _random_world_point(min_distance: float, max_distance: float) -> Vector2:
 		var x: float = rng.randf_range(-max_distance, max_distance)
 		var z: float = rng.randf_range(-max_distance, max_distance)
 		var point: Vector2 = Vector2(x, z)
-		if point.length() < min_distance or point.length() > max_distance:
+		if point.length() < maxf(min_distance, 13.5) or point.length() > max_distance:
 			continue
 		if absf(x - _river_center(z)) < 9.0:
 			continue
@@ -2025,6 +2025,8 @@ func _load_game() -> void:
 		for coords in saved_fires:
 			if coords is Array and coords.size() == 3:
 				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				if world_layout_migrated:
+					point.y = _height_at(point.x, point.z)
 				campfire_positions.append(point)
 				_create_campfire(point)
 	var saved_shelters: Variant = data.get("shelters", [])
@@ -2032,6 +2034,8 @@ func _load_game() -> void:
 		for coords in saved_shelters:
 			if coords is Array and coords.size() >= 3:
 				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				if world_layout_migrated:
+					point.y = _height_at(point.x, point.z)
 				var facing: float = float(coords[3]) if coords.size() >= 4 else 0.0
 				shelter_positions.append(point)
 				shelter_facings.append(facing)
@@ -2041,6 +2045,8 @@ func _load_game() -> void:
 		for coords in saved_workbenches:
 			if coords is Array and coords.size() >= 3:
 				var point: Vector3 = Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
+				if world_layout_migrated:
+					point.y = _height_at(point.x, point.z)
 				var facing: float = float(coords[3]) if coords.size() >= 4 else 0.0
 				workbench_positions.append(point)
 				workbench_facings.append(facing)
