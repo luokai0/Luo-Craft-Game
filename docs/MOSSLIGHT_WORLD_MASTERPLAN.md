@@ -1,0 +1,609 @@
+# AETHERWILD — Mosslight Valley World Masterplan
+
+**Status:** Approved implementation blueprint  
+**Scope:** Complete playable-world land and environment pass for the existing Mosslight Valley  
+**Engine:** Godot 4.7.2 / GDScript  
+**Primary platform:** Android, offline-first  
+**Primary renderer:** GL Compatibility; Vulkan Mobile is an optional higher tier with a tested fallback  
+**World seed:** 734921 (preserve)  
+**Current world generation version:** 4 (bump only when persistent world identity or placement semantics change)
+
+---
+
+## 0. Executive mandate
+
+This document defines one coherent upgrade of the complete Mosslight Valley environment. It is not a proposal to replace the map, change its identity, or bolt on unrelated visual effects. The existing geography, route, landmarks, survival loop, and authored coordinates remain the foundation.
+
+The production goal is a readable, believable, navigable temperate valley with a strong sense of place at third-person mobile camera distance. Terrain, water, paths, structures, vegetation, rocks, atmosphere, wildlife habitat, collision, resource placement, and save data must agree with one another. A change to one layer must be evaluated against every layer that depends on it.
+
+**Implementation rule:** finish the full design and dependency map first; then make the world changes as one coordinated implementation pass. Internal work may follow technical dependencies, but do not ship a string of disconnected cosmetic commits. The integrated pass is complete only when the whole world passes geometry, navigation, determinism, renderer, save/load, and Android performance gates.
+
+The target is not to maximize polygon count or foliage count. It is to maximize perceived quality, environmental coherence, navigation clarity, and useful interaction within a measured mobile budget.
+
+## 1. Non-negotiable constraints
+
+1. Preserve the current Mosslight Valley identity and spatial composition.
+2. Preserve the current world seed, starter clearing, river route, bridge crossing, main trail, Wayfinder Shrine, Whispering Stone Circle, forest pockets, and ridge resource areas.
+3. Preserve the current player scale (approximately 1.8 world units tall), controller, camera hierarchy, harvesting, survival, building, inventory, and save systems. World work must not destabilize them.
+4. Keep the game playable offline. No runtime asset downloads, cloud dependencies, paid assets, or external services.
+5. Keep Godot 4.7.2 and GDScript. Do not migrate renderer or engine as a shortcut.
+6. Retain GL Compatibility as the broad-device baseline. Vulkan Mobile enhancements must have an explicit Compatibility fallback.
+7. Keep all external assets pinned, hash-verified, licensed, and documented. Existing Quaternius Ultimate Nature Pack assets are CC0-1.0.
+8. Use deterministic seeded generation and stable resource IDs. A reload must not reshuffle trees, rocks, plants, landmarks, or resource identities.
+9. Never trade walkability or collision correctness for appearance.
+10. Do not label the result production/AAA complete until visual review and profiling on physical Android hardware pass.
+
+## 2. Verified current baseline
+
+This section records the source state the implementation must preserve or deliberately improve.
+
+| System | Current implementation |
+|---|---|
+| World footprint | Circular playable boundary inside a 92-unit radius; player is constrained and recovered if they fall below safe ground |
+| Terrain | One 105 × 105 sampled grid (104 cells per side; about 1.77 units between samples) |
+| Height function | Seeded broad noise, independent ridged field, detail noise, basin shaping, carved river channel and a 1.9-unit waterfall drop |
+| Terrain collision | Jolt-compatible HeightMapShape3D sampled from the same height function; regression test maps render vertices to collision samples by world coordinates |
+| River | One 128-row meandering surface ribbon, approximately 6.7-unit width, following the terrain height function |
+| Waterfall | Mosslight Falls near z = 42, using a controlled elevation transition and low-cost mist layer |
+| Main trail | Authored waypoint path; approximately 2.56-unit total width; now one continuous miter-joined indexed ribbon |
+| Bridge | Old Timber Bridge crossing near z = -26; must remain walkable and connected to the path |
+| Landmarks | Wayfinder Shrine at (48, -49); Whispering Stone Circle at (-43, 34) |
+| Vegetation | Clustered forest pockets, 60 harvestable trees, 320 fern instances, 150 moss patches, 16 fallen logs, 108 river reeds, plus ground details and wildflowers |
+| Other resources | 34 ridge rocks and 54 riverbank plants in the current resource pass |
+| Shore detail | 112 instanced pebbles |
+| Asset family | Five tree models, two rock models, two bush models selected from a hash-pinned CC0 nature pack, with procedural fallback |
+| Atmosphere | Procedural sky, sun, ambient fill and fog; one directional shadow caster only on the Vulkan Mobile renderer |
+| Wildlife | Five deer agents with simple wander/flee movement and wind-driven vegetation motion |
+| Generation | Stable world seed 734921; generation version 4; separate deterministic streams for noise and scatter families |
+
+The counts above are a baseline, not an instruction to blindly multiply objects. The first task is to improve composition, variation, grounding, and density distribution before increasing totals.
+
+## 3. World experience and spatial plan
+
+### 3.1 Core promise
+
+The player wakes in a quiet, sheltered clearing and can understand the valley within seconds. The river is the dominant natural line. The old bridge provides the obvious crossing. The worn trail is a visual invitation, not a forced corridor. The shrine is the primary destination. The stone circle and outer ridges reward curiosity.
+
+The world should communicate:
+- where the player is;
+- where water flows;
+- where safe traversal is possible;
+- where the forest thickens;
+- where resources are likely to occur;
+- which landmarks are reachable;
+- which areas are calm, exposed, wet, rocky, or sheltered.
+
+### 3.2 Fixed geography contract
+
+Keep the following authored anchors unless a measured collision or terrain issue makes a tiny local correction necessary. Any such correction must be documented and must not change the overall route.
+
+| Feature | Existing anchor / rule | Required outcome |
+|---|---|---|
+| Starter clearing | World origin (0, 0); first 13 units calm | Clear spawn, readable horizon, low clutter, nearby starter resources |
+| Main river | Meandering north–south; centerline driven by _river_center(z) | Continuous channel, consistent banks, shallow edges, readable flow direction |
+| Old Timber Bridge | Crossing near z = -26 | Deck joins both banks, no gaps, no collision snag, clear approach |
+| Mosslight Falls | Waterfall transition near z = 39–44 | Visible vertical water movement, coherent plunge pool and mist, safe nearby footing |
+| Mosslight Trail | Existing authored waypoint list, ending at the shrine | Continuous width, smooth joins, stable ground offset, legible shoulders |
+| Wayfinder Shrine | (48, -49) | Strong silhouette from the approach, readable clearing, stable ground placement |
+| Whispering Stone Circle | (-43, 34) | Optional discovery, balanced seven-stone composition, no blocked approach |
+| Forest pockets | Western and eastern clusters around existing authored centers | Layered canopy masses with purposeful gaps and landmark sightlines |
+| Outer ridges | Raised shoulders and boulder fields around the perimeter | Distinct skyline, exposed rock, resource reward, safe boundary readability |
+
+The map is not to be stretched into an empty open world. The playable footprint remains compact and content-dense.
+
+### 3.3 Route and sightline graph
+
+The world is organized around a golden path and optional loops:
+
+1. **Spawn clearing:** teach movement, camera, first gatherables and the visual language of the valley.
+2. **River reveal:** let the player identify the watercourse from its banks and sound.
+3. **Bridge approach:** show the crossing from a readable angle; the deck and trail meet at the same elevation.
+4. **Waterfall vista:** create a secondary focal point and a reason to inspect the lower/upper valley transition.
+5. **Shrine approach:** use the trail, tree gaps and lantern silhouette to guide without invisible walls.
+6. **Western forest loop:** denser understory, berries/fiber and the Whispering Stone Circle.
+7. **Eastern forest loop:** conifer emphasis, fallen timber and quieter resource pockets.
+8. **Outer ridge excursion:** visible boulder outcrops and broader valley views; return routes must remain legible.
+
+Every major vista must have an intentional foreground, middle ground and background. Do not place dense trees, tall props or fog walls directly across a key landmark silhouette.
+
+## 4. Target visual and physical standard
+
+### 4.1 Visual direction
+
+- Stylized high-fidelity naturalism; no generic low-poly replacement and no noisy photorealism.
+- Deep pine, birch and moss greens; cool teal water; muted soil; slate stone; warm amber at the shrine and campfire.
+- Natural roughness variation, restrained wetness, consistent scale and coherent light response.
+- Large forms must read at mobile camera distance before micro-detail is added.
+- Foliage silhouettes should overlap in layered masses, not form evenly spaced rows.
+- Avoid visible repetition through rotation, scale, model choice, canopy grouping and density masks—without randomizing the world differently on each launch.
+- Ground detail should support scale and biome identity, not become visual static.
+
+### 4.2 Grounding standard
+
+All static environment elements must derive their placement from the authoritative terrain sampler or a documented local support surface:
+- tree trunks, rocks, bushes, resource nodes, ferns, moss, logs, reeds and flowers;
+- trail vertices and bridge approaches;
+- shrine and stone-circle bases;
+- deer navigation and idle positions;
+- construction placement validation.
+
+No floating roots, buried harvestable collision, props hovering above slopes, or vegetation growing through the trail. Large objects need slope and clearance checks. Small ground cover may use a small, controlled offset.
+
+### 4.3 Material standard
+
+Create a small, coherent material library rather than one material per object:
+- meadow grass / dry grass;
+- damp soil / trail earth;
+- moss / leaf litter;
+- exposed rock / weathered stone;
+- bark / dead wood;
+- broadleaf foliage / conifer foliage;
+- river water / wet bank;
+- shrine stone / rune accent;
+- reed and flower accents.
+
+Use shared resources and vertex color or per-instance color only where it provides real variation. Avoid material duplication per instance. The Compatibility renderer must not depend on unsupported screen-space refraction or expensive shader features.
+
+## 5. Complete world-system work packages
+
+### WP-01 — Terrain form and geological language
+
+**Purpose:** make the valley feel like one plausible landform, not a noise plane with props placed on top.
+
+Work:
+- Preserve the basin, broad valley floor, raised outer shoulders and carved river corridor.
+- Replace the current single-scale impression with controlled multi-scale landforms: broad slope, secondary shoulder folds, restrained surface variation and a small high-frequency layer.
+- Introduce domain-warped or directionally varied noise only where it improves geological continuity; avoid obvious procedural noise blobs.
+- Shape ridge transitions with broad shoulders and exposed rock shelves. Keep ridges traversable where the current route expects them to be.
+- Add gentle local depressions and raised ground around tree roots, boulder clusters and landmark foundations only when they remain consistent with the shared terrain function.
+- Define a stable terrain material mask from elevation, slope, moisture, river distance and noise—not only raw elevation.
+- Add a radial world-edge transition that communicates the playable boundary as natural ridge/forest closure, not an abrupt circular cut.
+- Keep a safe, smooth spawn pad and preserve the existing valley centerline.
+
+**Resolution strategy:**
+- Current render spacing is about 1.77 units. The target design is a 1-unit collision sample interval (185 × 185 samples across the 184-unit width) and a finer visual surface near the player.
+- Evaluate an 8 × 8 terrain-chunk layout with approximately 23-unit chunks. Candidate render LOD spacing: 0.5 units near, 1 unit mid, 2 units far, 4 units horizon. These are design targets to benchmark, not permission to ship an unprofiled mesh.
+- Use a seam strategy (shared boundary sampling, stitch indices or hidden skirts) and verify there are no cracks at every LOD transition.
+- If chunking costs more CPU or draw calls than it saves on the target phone, retain one mesh and use a simpler higher-resolution grid. Measured results decide.
+- Physics may use a coarser HeightMapShape3D than the visual mesh, but the collision surface must remain within 0.05 units of the visible ground at sampled test points and must never produce a walkable ledge mismatch.
+
+**Acceptance:**
+- Continuous silhouette and no terrain cracks.
+- No player fall-through, snagging or floating.
+- Spawn and landmark heights remain stable.
+- No obvious visible grid facets at normal camera distance.
+- Collision parity, slope and edge tests pass.
+- Seed repeatability is exact.
+
+### WP-02 — Terrain sampling, collision and navigation contract
+
+Create one authoritative world-surface API (or a tightly grouped set of functions) for:
+- height at X/Z;
+- surface normal / slope;
+- biome and material mask;
+- moisture / wetness;
+- river corridor distance;
+- trail corridor distance;
+- safe placement validation.
+
+All dependent systems must query this contract instead of independently approximating ground height.
+
+Collision:
+- Retain HeightMapShape3D for the main continuous land surface unless profiling proves a better Jolt-compatible option.
+- Keep terrain collision on a dedicated, documented collision layer.
+- Use explicit collision proxies for bridge, rocks, trees, shrine and buildable structures.
+- Decorative instancing must not create hundreds of unnecessary physics bodies.
+- Validate player, deer, resource and building collision separately.
+- Add ray samples across slopes, banks, bridge ends, trail bends, shoreline and landmark foundations.
+
+Navigation:
+- The first slice may use lightweight ground-following steering rather than a full navigation mesh.
+- Define traversability masks from slope, water depth, obstacle radius and world boundary.
+- Deer and future creatures must not walk through trees, bridge railings, shrine pillars or deep water.
+- Keep the player's route open; decorative scatter must respect clearance corridors.
+
+### WP-03 — River channel, banks and water surface
+
+**Purpose:** make water feel embedded in the land and visually alive while preserving its existing path.
+
+Work:
+- Retain the authored meandering river centerline and existing width unless visual and collision review identifies a clear problem.
+- Build a consistent cross-section: center channel, sloped submerged bed, shallow shelves, wet bank and dry transition.
+- Ensure river surface height, riverbed cut and both banks agree at all samples. No floating blue ribbon over an uncut flat plane.
+- Introduce controlled width variation at bends and the falls approach; avoid sudden pinches or expansions.
+- Create a shallow/deep visual mask from channel position and local bank geometry.
+- Add subtle directional surface motion with a Compatibility-safe shader: two restrained scrolling normal/noise layers or equivalent, no mandatory screen-space refraction.
+- Add shoreline foam or pale turbulence only at grounded edges, rocks and the waterfall plunge area. Keep alpha overdraw bounded.
+- Add a small number of rock clusters and reeds where water speed and bank shape make sense. Keep the bridge channel unobstructed.
+- Make water color respond to depth and light without relying on color alone to communicate drinkable/interactive water.
+
+**Waterfall:**
+- Preserve the existing 1.9-unit terrain drop and z ≈ 42 focal region.
+- Build a readable upper lip, falling sheet or segmented ribbons, a plunge pool and restrained mist.
+- Keep mist particles low-count, short-lived and distance-culled; use a static fallback on Compatibility if particle cost is excessive.
+- Do not place the player spawn or critical trail on an unsafe fall edge.
+
+**Acceptance:**
+- Water has consistent direction and no visible holes.
+- Banks meet terrain with no z-fighting or obvious gaps.
+- Bridge deck clears the water and river corridor.
+- Falls are visible from at least one authored approach angle.
+- River proximity/drinking logic still works and does not depend on the visual mesh alone.
+
+### WP-04 — Trail, shoulders and footpath integration
+
+**Purpose:** make the path look walked-in, physically continuous and easy to follow.
+
+Work:
+- Preserve the existing authored waypoint path and 2.5-ish unit width.
+- Retain the continuous miter-joined ribbon, but add a robust join policy for near-reversals, sharp bends and short segments. Clamp miter length and use a bevel/round fallback when a miter becomes visually or physically unstable.
+- Generate smooth cross-sections along the path, not only at sparse control points. Interpolate the centerline with a shape-preserving curve or bounded subdivision that cannot overshoot through obstacles.
+- Sample terrain height and normal for each generated cross-section. Offset the path enough to prevent z-fighting without making it float.
+- Add a subtle width/edge shoulder and blend into the terrain using vertex colors or compatible decals/geometry.
+- Use a material variation pattern with low contrast: packed earth, leaf litter and occasional exposed stone. Do not add a bright outline.
+- Add limited edge wear, shallow ruts and embedded small stones in safe, non-colliding detail.
+- Keep the spawn-to-shrine line readable from the camera; use tree gaps and landmark framing.
+- Add explicit path clearance checks against trees, rocks, resources, bridge railings and landmark footprints.
+
+**Acceptance:**
+- No gaps, spikes, inverted faces or excessive widening at corners.
+- No path segment buried by terrain or floating above it.
+- Player collision remains smooth at every bend.
+- Resources and large props do not block the main path.
+- Path is visually legible without a minimap.
+
+### WP-05 — Old Timber Bridge and crossings
+
+**Purpose:** turn the crossing into a believable, dependable structure integrated with the banks.
+
+Work:
+- Preserve the crossing location near z = -26.
+- Recalculate deck endpoints from the actual river banks and terrain heights.
+- Keep deck slope within safe player traversal limits; both ends must meet the trail and ground.
+- Build a coherent modular silhouette: deck planks, transverse supports, beams, posts, restrained rails and visible structural supports.
+- Vary plank length/width and color subtly without random per-launch variation.
+- Use simple, stable collision: one deck collider or a small number of joined collision sections; rail collision only where necessary.
+- Prevent plank seams from becoming collision seams.
+- Check deer route behavior and player camera collision around railings.
+- Add weathering, dampness and moss to lower/support areas; keep the walking surface readable.
+
+**Acceptance:**
+- Walk across in both directions without snagging, falling or camera clipping.
+- No gap between bank, trail and deck.
+- Collision proxy matches the visible deck.
+- Bridge remains stable after save/reload if it is later repairable or buildable.
+
+### WP-06 — Forest composition and tree families
+
+**Purpose:** replace scatter-looking forests with composed woodland pockets.
+
+Work:
+- Preserve western/eastern cluster identities and the current conifer/broadleaf contrast.
+- Author forest zones as data: cluster centers, extents, dominant species, density, understory type, ground moisture and sightline openings.
+- Keep deterministic placement with per-instance stable seeds.
+- Introduce multiple tree silhouettes from existing pinned CC0 models; procedural fallback remains valid.
+- Add controlled scale, rotation, species mix and spacing variation.
+- Prevent tree overlap with trail, river, bridge, spawn pad, landmarks, build zones and resource nodes.
+- Use tree trunk collision proxies only for gameplay-relevant trunks; do not collide with every branch/canopy.
+- Improve tree grounding on slopes and adjust root contact.
+- Add distance-based foliage density and visual LOD. Distant forest should become coherent canopy masses, not hundreds of individually detailed trees.
+- Keep the player camera's near field clear enough to avoid foliage obscuring the character; use camera-aware fade only if it is stable and cheap.
+- Use canopy wind motion sparingly and in phases; do not rotate every full tree root every frame if it causes collision or CPU problems.
+
+**Acceptance:**
+- Forests read as distinct clusters and have interior/exterior transitions.
+- Landmark sightlines and trail corridors remain clear.
+- No repeated obvious copy/paste pattern from normal play distance.
+- Tree collisions and harvestable hit targets are reliable.
+- Low quality can reduce density without changing resource identity or save IDs.
+
+### WP-07 — Understory, ground cover and ecological layering
+
+**Purpose:** make the ground tell the same story as the terrain and canopy.
+
+Families:
+- moss mats in damp shade;
+- leaf litter and exposed roots under broadleaf trees;
+- pine needles and fallen cones in conifer pockets;
+- ferns and low shrubs in sheltered clearings;
+- grasses and flowers in the open meadow;
+- reeds and sedges at shallow water;
+- pebbles and wet stones along banks;
+- fallen logs in forest interiors and edges.
+
+Work:
+- Replace uniform random placement with masks driven by moisture, slope, shade proxy, river distance, forest zone and trail distance.
+- Keep MultiMesh for repeated decorative detail.
+- Use a small number of mesh/material families with per-instance color and scale.
+- Give every family a density budget per 23-unit terrain region.
+- Keep foliage out of the first 13 units around spawn, the trail corridor, bridge deck, water interaction zone and structure footprints.
+- Add seasonal/harvest state only when it can be persisted deterministically; do not make purely decorative instances individual save records.
+- Limit alpha textures and intersecting cards; prefer simple opaque or alpha-scissor meshes where appropriate.
+- Cull by distance and reduce density on low graphics preset.
+
+**Acceptance:**
+- Ground cover transitions logically between meadow, forest, bank and ridge.
+- No dense visual carpet hides resource pickup points or the ground surface.
+- No decorative instance causes physics or save bloat.
+- Quality presets change visual density without altering gameplay.
+
+### WP-08 — Rock formations, ridge geology and resource outcrops
+
+**Purpose:** make the valley perimeter feel geologically intentional and provide clear exploration rewards.
+
+Work:
+- Keep the four outer ridge resource zones.
+- Replace isolated sphere-like placement with clustered, irregular outcrops using existing rock models and procedural fallback variants.
+- Compose each outcrop from one dominant mass, smaller support stones, fractured edges and sparse ground debris.
+- Ground and orient rocks against the local surface normal within safe slope limits.
+- Avoid impossible floating rocks, repeated identical clusters and rocks that block the only route.
+- Use exposed rock material masks on steep terrain and near ridge shoulders.
+- Give harvestable rock nodes a clear target silhouette and separate decorative stones from harvestable IDs.
+- Add a few distant skyline rock shapes only if they improve orientation and fit the existing valley boundary.
+
+**Acceptance:**
+- Outcrops read as formations, not scattered props.
+- Harvestable rocks remain targetable and collision-safe.
+- Ridge paths remain navigable.
+- Visual rock density is not confused with resource density.
+
+### WP-09 — Shrines, stone circle and landmark dressing
+
+**Purpose:** turn the two existing landmarks into memorable, grounded destinations without changing their positions.
+
+Wayfinder Shrine:
+- Preserve (48, -49), the weathered pillars, broken lintel, marker and warm lantern.
+- Improve stone proportions and silhouette variation; use bevels/chipped edges through authored meshes or inexpensive mesh variation, not expensive per-pixel effects.
+- Seat pillar bases into the ground and validate lintel alignment.
+- Add a restrained approach apron, a few grounded stones and a deliberate clearing.
+- Ensure the lantern reads at distance without adding unsupported point lights.
+
+Whispering Stone Circle:
+- Preserve (-43, 34), seven stones, moss altar and teal rune.
+- Vary stone height, tilt, width and weathering while keeping the circular rhythm readable.
+- Ensure every stone base is grounded and the central altar is not hidden by understory.
+- Keep the rune as a restrained emissive focal point with Compatibility-safe material settings.
+
+**Acceptance:**
+- Both landmarks are visible and navigable.
+- Their silhouettes are recognizable at camera distance.
+- No structural part floats, clips or has missing collision where interaction requires it.
+- Their clearings remain open after foliage generation.
+
+### WP-10 — Climate, lighting, fog and sky
+
+**Purpose:** make time of day and weather reinforce the same world rather than tinting an unrelated scene.
+
+Work:
+- Preserve the existing day/night clock and day persistence.
+- Establish lighting references for dawn, midday, dusk and night with consistent sun direction, color temperature, ambient fill and fog.
+- Keep the key light count low. Directional shadows remain renderer-aware: Mobile may use one sun shadow; Compatibility must retain a safe fallback.
+- Set shadow distance and bias from measured player visibility and scene scale; avoid shadow acne and detached shadows.
+- Use fog to create depth between near trees, middle-ground forest and far ridges; never obscure the player or important navigation landmarks.
+- Add subtle wind direction and strength that affect grass, ferns, reeds, tree crowns and water consistently.
+- Weather candidates: clear, overcast, light rain, misty dawn. Do not ship weather states until their gameplay/visual cues and performance are validated.
+- Rain must not create a full-screen particle storm. Use local ambience and sparse particles; wetness can be a material parameter or color response.
+- Lightning/storm systems are out of scope for the first integrated world pass unless a clear performance and gameplay case is demonstrated.
+
+**Acceptance:**
+- Landmarks and path remain readable at all clock phases.
+- Night is dark enough to feel different but not unplayable.
+- Fog does not hide critical routes.
+- Compatibility and Mobile renderer behavior are both tested.
+
+### WP-11 — Wildlife habitat and environmental motion
+
+**Purpose:** make creatures belong to the land, rather than appear as moving props.
+
+Work:
+- Keep the existing deer population and simple behavior as a baseline.
+- Define habitat zones and safe wander areas; use forest edges, meadow and river-adjacent clearings.
+- Keep deer away from steep ridge faces, deep water, bridge railings and blocked forest pockets.
+- Use deterministic initial placement and stable per-agent seeds.
+- Update distant wildlife at reduced frequency and suspend costly animation outside useful range.
+- Keep ground contact aligned to terrain height and local slope.
+- Wind motion should be shared across foliage families and should not move collision proxies.
+- Future species/ecology expansion is a separate content phase; do not add species simply to inflate counts.
+
+**Acceptance:**
+- Deer stay on land, do not get trapped in tree collision, and remain visible from useful viewing distances.
+- Their movement is stable at varying frame rates.
+- Offscreen agents have a bounded CPU cost.
+
+### WP-12 — Resource placement, regrowth and stable world identity
+
+**Purpose:** preserve the survival loop while making resources feel naturally distributed.
+
+Work:
+- Maintain clear spatial rules: starter resources near spawn, berries/fiber around moist banks and forest edges, wood in forest pockets, stone on ridges.
+- Keep a minimum spacing table per resource type.
+- Reject placements inside trail, bridge, water, steep slope, landmark, spawn and construction exclusion zones.
+- Separate decorative plants from harvestable plants.
+- Keep stable world IDs derived from world seed, generation version and deterministic placement index.
+- Persist harvested state and regrowth timers using stable IDs only.
+- Quality presets may hide/reduce decorative scatter but must never remove or relocate gameplay resources.
+- Add resource distribution diagnostics: counts per zone, nearest-neighbor distance, invalid slope count, blocked interaction count.
+
+**Acceptance:**
+- All expected resource counts are present and distributed by biome logic.
+- No harvestable node is buried, unreachable or hidden behind a non-interactive prop.
+- Save/reload preserves harvested/regrown states and resource identity.
+- Changing visual density never changes gameplay inventory or resource placement.
+
+### WP-13 — Determinism, generation versioning and save compatibility
+
+**Purpose:** let the world evolve without corrupting existing player saves.
+
+Work:
+- Keep the current world seed and make each system use its own deterministic random stream.
+- Avoid one shared RNG whose call order changes when a new flower or rock is added.
+- Define stable placement IDs by family and stable slot index.
+- Record world generation version in saves and validate migration behavior.
+- If only visual mesh detail changes and persistent placements remain stable, avoid unnecessary generation version bumps.
+- If persistent resource coordinates/IDs or map topology change, increment generation version and write an explicit migration/fallback strategy.
+- Keep player-built structures and their facing, positions and materials independent of decorative regeneration.
+- Verify save/load with old schema versions, harvested resources, regrowth timers, campfires, shelters and workbenches.
+
+**Acceptance:**
+- Same seed and generation version produce the same gameplay layout.
+- Existing saves load without resource duplication or missing placed structures.
+- Save files remain small; decorative instances are regenerated, not serialized one by one.
+
+### WP-14 — Android rendering, memory and thermal budgets
+
+**Purpose:** make the world look good on the actual target hardware, not only in the editor.
+
+Reference device: Poco X3 NFC (Snapdragon 732G / Adreno 618, Android 12) as the first physical performance and visual review target. Also test at least one lower-memory/older Android device and one newer mid-range device before broad compatibility claims.
+
+Initial budgets (to be measured and adjusted from device captures):
+- Low preset: stable 30 FPS target; 33.3 ms frame budget, with headroom for gameplay and OS variation.
+- Medium preset: 30 FPS stable on the reference device; target 60 FPS only on devices that sustain it thermally.
+- High preset: 60 FPS target on newer mid-range/flagship hardware, not a promise for the reference device.
+- Keep world CPU frame time, GPU frame time, draw calls, visible instances, texture memory, total memory, load time, thermal throttling and battery drain in the test report.
+- Avoid unbounded per-frame allocations, per-instance Nodes for decorative objects, excessive transparency and multiple shadowed lights.
+- Use MultiMesh, shared meshes/materials, frustum/distance culling, LOD and reduced offscreen simulation.
+- Prefer static baked-looking detail over expensive real-time effects.
+- Provide low/medium/high world density, view distance, shadow and effect settings only after they have measurable differences and safe defaults.
+
+**Acceptance:**
+- A repeatable fixed-seed camera path is profiled.
+- Capture cold start, spawn, forest view, bridge, waterfall and shrine.
+- Record frame-time percentiles and memory, not only average FPS.
+- No thermal crash, sustained severe throttling or memory growth across a 15-minute loop.
+- APK remains installable across the declared ABI/API matrix.
+
+### WP-15 — Visual QA, diagnostics and acceptance harness
+
+Build automated checks around the whole environment:
+- terrain sample count, mesh index count, normal orientation and normal length;
+- terrain-to-collider sample parity by world coordinates;
+- terrain chunk seam/LOD boundary continuity;
+- world boundary and spawn safety;
+- river mesh continuity, bank coverage and water height;
+- waterfall drop and plunge zone placement;
+- trail topology, miter bounds, centerline deviation and ground offset;
+- bridge endpoint alignment, deck slope and collider coverage;
+- tree/rock/plant grounding, spacing and exclusion-zone overlap;
+- landmark foundation alignment and clear approach;
+- wildlife slope/water/obstacle constraints;
+- stable seed and stable world IDs;
+- save/load and old-generation compatibility;
+- Compatibility and Mobile renderer import/run/export checks.
+
+Visual review captures must include:
+1. spawn clearing at eye-level third-person camera;
+2. spawn-to-river reveal;
+3. bridge from both banks;
+4. waterfall from upper and lower approach;
+5. trail at its sharpest bend;
+6. shrine approach and front silhouette;
+7. stone circle from entry and center;
+8. western forest interior and edge;
+9. eastern forest interior and edge;
+10. outer ridge skyline and resource outcrop;
+11. dawn, midday, dusk and night;
+12. low-graphics and high-graphics settings.
+
+A smoke test is not a substitute for screenshot review. A successful APK export is not a substitute for physical-device play.
+
+## 6. World architecture and data boundaries
+
+The current monolithic game script contains world generation, player logic, UI and survival systems. The integrated pass should move world concerns toward cohesive modules without rewriting unrelated gameplay.
+
+Target conceptual boundaries:
+- **WorldDefinition:** seed, generation version, radius, fixed landmark anchors and region definitions.
+- **TerrainSampler:** height, normal, slope, moisture, biome/material masks and placement validation.
+- **TerrainBuilder:** render mesh/chunks, collision heightmap and LOD transitions.
+- **WaterBuilder:** river channel, water surface, banks, falls and shoreline details.
+- **PathBuilder:** authored path, interpolation, joins, shoulders and clearance.
+- **StructureBuilder:** bridge, shrine and stone circle.
+- **BiomeScatter:** forest zones, ground cover, rocks, reeds and flowers.
+- **ResourceSpawner:** stable harvestable placement IDs and exclusion zones.
+- **WorldDiagnostics:** deterministic distribution and geometry validation.
+- **WorldQualityProfile:** renderer-aware density, LOD, shadows, effects and distance budgets.
+
+This is a target separation, not a demand to create 10 empty scripts. Extract a module only when it owns a coherent data contract and has tests. Keep the initial integration small enough to avoid a risky architecture rewrite.
+
+## 7. Dependency order for the integrated implementation
+
+The following order is an engineering dependency graph, not a series of separately shippable visual patches.
+
+1. **Freeze the world contract:** record anchors, seed, dimensions, collision layers, generation IDs and current save assumptions.
+2. **Build the shared sampler:** terrain height/normal/slope/material masks and exclusion-zone queries.
+3. **Upgrade terrain geometry and collision together:** mesh resolution/chunks, LOD seams, heightmap samples, edge and spawn safety.
+4. **Rebuild river and banks against the same sampler:** channel profile, water surface, foam zones, falls and bridge clearance.
+5. **Rebuild trail and bridge against the final land/water geometry:** curve interpolation, joins, shoulders, deck endpoints and collision.
+6. **Re-author scatter masks and placement rules:** trees, rocks, plants, understory, logs, reeds, pebbles and wildflowers.
+7. **Dress and ground the landmarks:** shrine and stone circle, clearing masks, approach sightlines and collision.
+8. **Connect wildlife and resources to traversability and habitat masks:** stable seeds, slope limits, water limits, regrowth IDs.
+9. **Integrate lighting, wind, fog, water motion and weather candidates:** renderer-safe quality profiles.
+10. **Run the complete automated suite, capture the visual review set and profile the same camera path on Android.**
+11. **Fix cross-system regressions before release:** do not accept a prettier river if the bridge is broken, a richer forest if the trail is blocked, or a denser world if the phone overheats.
+
+The world pass should be committed as a cohesive set of related changes after the integrated validation is green. The blueprint itself is committed separately so the implementation has a stable reference.
+
+## 8. Release gates
+
+### Gate A — Structural correctness
+- No parser errors, missing resources or invalid imported models.
+- World creates deterministically.
+- All world anchors and generated meshes exist.
+- All collision layers and proxies are valid.
+
+### Gate B — Geometry correctness
+- Terrain visual/collision parity passes.
+- No mesh cracks or inverted surfaces.
+- River banks, bridge, trail and landmark bases are connected.
+- No player fall-through, snagging or out-of-bounds escape.
+
+### Gate C — Gameplay correctness
+- Spawn, gathering, drinking, traversal, shelter, workbench and campfire remain usable.
+- Resource placement and regrowth work.
+- Wildlife does not become trapped.
+- Save/load preserves world state and built structures.
+
+### Gate D — Visual correctness
+- Review all required camera angles at phone resolution.
+- No obvious floating props, repeated scatter grids, broken joins, clipping or landmark obstruction.
+- Day/night and weather candidates preserve readability.
+- Low and high quality profiles remain coherent.
+
+### Gate E — Device performance
+- Profile the Poco X3 NFC and additional Android devices.
+- Measure CPU/GPU frame time, memory, thermals, battery and load time.
+- Verify renderer fallback.
+- No performance claims based only on editor or CI.
+
+### Gate F — Release integrity
+- CI import and smoke tests pass.
+- Android APK export and ABI/package verification pass.
+- APK is attached to a GitHub Release.
+- Install, launch, play, save, reload and clean restart are verified on physical hardware.
+
+## 9. Explicit non-goals for this pass
+
+- No replacement world, new map identity or arbitrary map expansion.
+- No new biome continent or procedural infinite world.
+- No multiplayer, online services or runtime asset downloads.
+- No wholesale player, HUD, crafting or survival redesign.
+- No unprofiled high-cost global illumination, screen-space refraction, volumetric fog or dense particle storms.
+- No random content inflation (hundreds of extra trees/rocks/flowers) as a substitute for composition.
+- No paid asset dependency or unverified third-party asset.
+- No claim of physical-device validation until an actual device run has been completed.
+
+## 10. Completion definition
+
+Mosslight Valley is considered upgraded only when the world behaves as one coherent environment:
+
+- the terrain defines the river, banks, ridge and clearings;
+- the river and trail follow that terrain;
+- the bridge connects both banks and the path;
+- vegetation and rocks respond to biome, moisture, slope and sightlines;
+- landmarks sit naturally in their clearings;
+- wildlife and resources respect traversability and habitat;
+- collision agrees with visible geometry;
+- seeds and saves preserve player-facing world identity;
+- renderer fallbacks remain safe;
+- the complete world is visually reviewed and profiled on Android.
+
+**No isolated subsystem is called finished if its neighboring systems have not been rechecked.**
