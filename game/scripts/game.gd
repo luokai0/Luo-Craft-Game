@@ -1606,9 +1606,9 @@ func _create_tree(x: float, z: float, world_id: String, cluster_index: int = -1)
 				body.add_child(crown)
 				tree_crowns.append(crown)
 		else:
-			for cluster_index in range(5):
+			for canopy_index in range(5):
 				var crown: MeshInstance3D = MeshInstance3D.new()
-				crown.name = "CanopyCluster_%02d" % cluster_index
+				crown.name = "CanopyCluster_%02d" % canopy_index
 				var crown_mesh: SphereMesh = SphereMesh.new()
 				crown_mesh.radius = tree_rng.randf_range(0.82, 1.12)
 				crown_mesh.height = tree_rng.randf_range(1.55, 2.15)
@@ -1616,7 +1616,7 @@ func _create_tree(x: float, z: float, world_id: String, cluster_index: int = -1)
 				crown_mesh.rings = 5
 				crown.mesh = crown_mesh
 				crown.material_override = canopy_materials[tree_rng.randi_range(0, canopy_materials.size() - 1)]
-				var angle: float = TAU * float(cluster_index) / 5.0
+				var angle: float = TAU * float(canopy_index) / 5.0
 				crown.position = Vector3(cos(angle) * 0.62, 3.30 + tree_rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
 				crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
 				body.add_child(crown)
