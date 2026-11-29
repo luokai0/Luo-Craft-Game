@@ -79,6 +79,26 @@ func _run() -> void:
 				max_normal_length = maxf(max_normal_length, normal.length())
 			if min_normal_y <= 0.0 or min_normal_length < 0.98 or max_normal_length > 1.02:
 				failures.append("terrain normals invalid: min_y=%.4f min_length=%.4f max_length=%.4f first=%s" % [min_normal_y, min_normal_length, max_normal_length, str(terrain_normals[0])])
+		if terrain_collision != null and terrain_collision.shape is HeightMapShape3D:
+			var terrain_heightmap: HeightMapShape3D = terrain_collision.shape as HeightMapShape3D
+			var collider_heights: PackedFloat32Array = terrain_heightmap.map_data
+			if terrain_heightmap.map_width != 105 or terrain_heightmap.map_depth != 105:
+				failures.append("terrain collision heightmap dimensions do not match the rendered grid")
+			if collider_heights.size() != terrain_vertices.size():
+				failures.append("terrain collision sample count does not match rendered height samples")
+			else:
+				var maximum_height_delta: float = 0.0
+				for sample_index in range(collider_heights.size()):
+					maximum_height_delta = maxf(maximum_height_delta, absf(collider_heights[sample_index] - terrain_vertices[sample_index].y))
+				if maximum_height_delta > 0.0001:
+					failures.append("terrain visual/collision height samples diverge by %.5f m" % maximum_height_delta)
+			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / 104.0
+			if absf(terrain_collision.scale.x - expected_sample_spacing) > 0.0001 or absf(terrain_collision.scale.z - expected_sample_spacing) > 0.0001:
+				failures.append("terrain collision sample spacing does not match the rendered grid")
+			if terrain_collision.position.length() > 0.0001:
+				failures.append("terrain collision heightmap is offset from the rendered terrain")
+		else:
+			failures.append("terrain collision is not backed by a HeightMapShape3D")
 	if (terrain_body.collision_layer & 1) == 0 or (spawned_player.collision_mask & 1) == 0:
 		failures.append("player collision mask does not include the terrain layer")
 	if spawned_player.get_node_or_null("BodyCollision") == null:
