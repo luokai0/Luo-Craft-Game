@@ -211,11 +211,21 @@ func _run() -> void:
 		if float(game.get("hunger")) <= 40.0:
 			failures.append("berry eating did not restore hunger")
 		var player: Node3D = game.get_node("World/Player") as Node3D
-		player.global_position = Vector3(20.0, 2.0, 0.0)
+		# Test the curved river away from its origin: fixed-X checks incorrectly
+		# reject reachable banks where the channel has meandered east.
+		var curved_river_z: float = 42.0
+		var curved_river_x: float = float(game.call("_river_center", curved_river_z))
+		player.global_position = Vector3(curved_river_x + 4.8, 2.0, curved_river_z)
+		if not bool(game.call("_is_near_water")):
+			failures.append("meandering river bank was not recognized as drinkable")
+		player.global_position = Vector3(curved_river_x + 6.0, 2.0, curved_river_z)
+		if bool(game.call("_is_near_water")):
+			failures.append("river drinking range extends too far onto the bank")
+		player.global_position = Vector3(curved_river_x + 4.8, 2.0, curved_river_z)
 		game.set("thirst", 25.0)
 		game.call("_drink_water")
 		if float(game.get("thirst")) <= 25.0:
-			failures.append("river drinking did not restore thirst")
+			failures.append("river drinking did not restore thirst at the curved bank")
 		game.call("_add_item", "wood", 12)
 		game.call("_add_item", "fiber", 8)
 		game.call("_build_shelter")

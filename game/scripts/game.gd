@@ -2040,7 +2040,8 @@ func _drink_water() -> void:
 func _is_near_water() -> bool:
 	if not is_instance_valid(player):
 		return false
-	return absf(player.global_position.x - 20.0) < 5.2 and absf(player.global_position.z) < 88.0
+	var river_distance: float = absf(player.global_position.x - _river_center(player.global_position.z))
+	return river_distance < 5.2 and absf(player.global_position.z) < 88.0
 
 func _is_near_campfire() -> bool:
 	if not is_instance_valid(player):
