@@ -65,6 +65,8 @@ var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
 var camera_feedback_strength: float = 0.0
 var camera_feedback_clock: float = 0.0
+var render_probe_elapsed: float = 0.0
+var render_probe_reported: bool = false
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0, "pickaxe": 0, "torch": 0}
@@ -162,6 +164,20 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_paused:
 		return
+	if not render_probe_reported:
+		render_probe_elapsed += delta
+		if render_probe_elapsed >= 2.0:
+			var active_camera: Camera3D = get_viewport().get_camera_3d()
+			var has_player: bool = is_instance_valid(player)
+			var has_hud: bool = is_instance_valid(hud) and hud.is_visible_in_tree()
+			print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d" % [
+				Engine.get_frames_drawn(),
+				str(active_camera == camera and is_instance_valid(camera)),
+				str(has_player),
+				str(has_hud),
+				world_root.get_child_count() if is_instance_valid(world_root) else 0
+			])
+			render_probe_reported = true
 	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
 	_update_day_cycle()
 	_update_survival(delta)
