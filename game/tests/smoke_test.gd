@@ -70,10 +70,15 @@ func _run() -> void:
 		if terrain_normals.size() != terrain_vertices.size():
 			failures.append("terrain smooth-normal data does not match its indexed vertices")
 		else:
+			var min_normal_y: float = 1.0
+			var min_normal_length: float = INF
+			var max_normal_length: float = 0.0
 			for normal in terrain_normals:
-				if normal.y <= 0.0 or absf(normal.length() - 1.0) > 0.02:
-					failures.append("terrain contains invalid or downward-facing vertex normals")
-					break
+				min_normal_y = minf(min_normal_y, normal.y)
+				min_normal_length = minf(min_normal_length, normal.length())
+				max_normal_length = maxf(max_normal_length, normal.length())
+			if min_normal_y <= 0.0 or min_normal_length < 0.98 or max_normal_length > 1.02:
+				failures.append("terrain normals invalid: min_y=%.4f min_length=%.4f max_length=%.4f first=%s" % [min_normal_y, min_normal_length, max_normal_length, str(terrain_normals[0])])
 	if (terrain_body.collision_layer & 1) == 0 or (spawned_player.collision_mask & 1) == 0:
 		failures.append("player collision mask does not include the terrain layer")
 	if spawned_player.get_node_or_null("BodyCollision") == null:
