@@ -59,7 +59,7 @@ var resource_nodes: Dictionary = {}
 var regrowth_data: Dictionary = {}
 var regrowth_timers: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
-var tree_crowns: Array[MeshInstance3D] = []
+var tree_crowns: Array[Node3D] = []
 var campfire_lights: Array[OmniLight3D] = []
 var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
@@ -1420,10 +1420,10 @@ func _update_wildlife(delta: float) -> void:
 func _update_world_ambience(delta: float) -> void:
 	wind_clock += delta
 	for i in range(tree_crowns.size()):
-		var crown: MeshInstance3D = tree_crowns[i]
+		var crown: Node3D = tree_crowns[i]
 		if is_instance_valid(crown):
-			crown.rotation.z = sin(wind_clock * 0.62 + float(i) * 0.37) * 0.022
-			crown.rotation.x = cos(wind_clock * 0.51 + float(i) * 0.29) * 0.016
+			crown.rotation.z = sin(wind_clock * 0.62 + float(i) * 0.37) * 0.004
+			crown.rotation.x = cos(wind_clock * 0.51 + float(i) * 0.29) * 0.003
 	for i in range(campfire_lights.size()):
 		var light: OmniLight3D = campfire_lights[i]
 		var flame: MeshInstance3D = campfire_flames[i]
