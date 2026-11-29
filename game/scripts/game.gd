@@ -106,6 +106,7 @@ var is_paused: bool = false
 var move_speed: float = 5.2
 
 var grass_material: ShaderMaterial
+var grass_blade_material: ShaderMaterial
 var trunk_material: StandardMaterial3D
 var leaf_material: StandardMaterial3D
 var canopy_materials: Array[StandardMaterial3D] = []
@@ -391,6 +392,11 @@ func _create_materials() -> void:
 	fern_sway.set_shader_parameter("sway_strength", 0.055)
 	fern_sway.set_shader_parameter("sway_speed", 0.82)
 	fern_material = fern_sway
+	var grass_sway: ShaderMaterial = ShaderMaterial.new()
+	grass_sway.shader = load("res://shaders/foliage_sway.gdshader") as Shader
+	grass_sway.set_shader_parameter("sway_strength", 0.12)
+	grass_sway.set_shader_parameter("sway_speed", 0.74)
+	grass_blade_material = grass_sway
 	rune_material = _material(Color(0.32, 0.76, 0.68), 0.32)
 	rune_material.emission_enabled = true
 	rune_material.emission = Color(0.08, 0.42, 0.34)
@@ -615,8 +621,10 @@ func _scatter_ground_details() -> void:
 	var detail_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	detail_rng.seed = WORLD_SEED + 421
 	var grass_points: Array[Vector2] = []
+	var grass_palette: Array[Color] = [Color(0.31, 0.47, 0.20), Color(0.39, 0.55, 0.24), Color(0.45, 0.60, 0.29)]
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
 	var blade: CylinderMesh = CylinderMesh.new()
 	blade.top_radius = 0.018
 	blade.bottom_radius = 0.055
@@ -633,11 +641,12 @@ func _scatter_ground_details() -> void:
 		var basis: Basis = _terrain_aligned_basis(point.x, point.y, yaw, Vector3(scale_x, scale_y, scale_x))
 		var transform: Transform3D = Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.28 * scale_y, point.y))
 		multi.set_instance_transform(i, transform)
+		multi.set_instance_color(i, grass_palette[detail_rng.randi_range(0, grass_palette.size() - 1)])
 	grass_detail_instances = MultiMeshInstance3D.new()
 	grass_detail_instances.name = "GroundDetails"
 	grass_detail_instances.multimesh = multi
 	grass_detail_instances.set_meta("placement_points", grass_points)
-	grass_detail_instances.material_override = plant_material
+	grass_detail_instances.material_override = grass_blade_material
 	world_root.add_child(grass_detail_instances)
 
 

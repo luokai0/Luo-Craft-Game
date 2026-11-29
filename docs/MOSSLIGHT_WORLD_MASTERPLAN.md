@@ -730,3 +730,12 @@ These are implementation choices, not claims of physical-device performance. The
 
 
 **Species-mix guarantee:** cluster species are selected with a remaining-quota correction. Each pocket reaches its authored conifer target exactly (rounded from its configured share), while the per-tree random stream determines which spatially distributed tree receives each species. This prevents a small pocket from accidentally losing its intended dominant species to an unlucky random roll.
+
+
+### 11.11 Shared wind response for meadow grass
+
+- Bring meadow grass into the existing foliage wind system rather than leaving the open meadow static while ferns and reeds move.
+- Reuse the already validated Compatibility-safe foliage sway shader; give the short grass blades a slightly stronger, slower sway tuned to their local mesh height.
+- Use per-instance color variation from the dedicated grass RNG so the shader's vertex-color output preserves the meadow palette.
+- Keep flowers static as readable color accents; keep fern and reed sway strengths distinct by habitat.
+- Validate shader assignment and MultiMesh color usage without adding nodes or draw calls per blade.

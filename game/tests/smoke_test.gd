@@ -270,6 +270,14 @@ func _run() -> void:
 	if meadow_pool.size() < 180:
 		failures.append("open meadow candidate pool is too small for stable flower distribution")
 	var grass_points: Array = ground_details.get_meta("placement_points", []) as Array
+	if not ground_details.multimesh.use_colors:
+		failures.append("meadow grass must use per-instance biome color variation")
+	if not (ground_details.material_override is ShaderMaterial):
+		failures.append("meadow grass is missing its shared wind-sway shader material")
+	else:
+		var grass_sway_material: ShaderMaterial = ground_details.material_override as ShaderMaterial
+		if grass_sway_material.shader == null or grass_sway_material.shader.resource_path != "res://shaders/foliage_sway.gdshader":
+			failures.append("meadow grass is not using the shared Compatibility-safe foliage sway shader")
 	if grass_points.size() != ground_details.multimesh.instance_count:
 		failures.append("meadow grass placement diagnostics do not match the rendered instance count")
 	for grass_point_value in grass_points:
