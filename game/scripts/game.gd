@@ -31,6 +31,7 @@ var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: Node3D
 var camera_collision_ray: RayCast3D
+var camera_distance: float = 6.2
 var camera: Camera3D
 var player_visual_root: Node3D
 var player_arm_pivots: Array[Node3D] = []
@@ -241,7 +242,7 @@ func _update_camera_collision() -> void:
 	if not is_instance_valid(camera_arm) or not is_instance_valid(camera) or not is_instance_valid(camera_collision_ray):
 		return
 	camera_collision_ray.force_raycast_update()
-	var camera_distance: float = 6.2
+	camera_distance = 6.2
 	if camera_collision_ray.is_colliding():
 		var hit_local: Vector3 = camera_arm.to_local(camera_collision_ray.get_collision_point())
 		camera_distance = clampf(hit_local.z - 0.28, 1.8, 6.2)
@@ -2003,14 +2004,14 @@ func _update_camera_feedback(delta: float) -> void:
 	camera_feedback_strength = move_toward(camera_feedback_strength, 0.0, delta * 2.2)
 	if camera_feedback_strength <= 0.0005:
 		camera_feedback_strength = 0.0
-		camera.position = Vector3.ZERO
+		camera.position = Vector3(0.0, 0.0, camera_distance)
 		return
 	camera_feedback_clock += delta * 34.0
-	camera.position = Vector3(
+	var feedback_offset: Vector2 = Vector2(
 		sin(camera_feedback_clock * 1.7),
-		sin(camera_feedback_clock * 2.3) * 0.45,
-		0.0
+		sin(camera_feedback_clock * 2.3) * 0.45
 	) * camera_feedback_strength * 0.065
+	camera.position = Vector3(feedback_offset.x, feedback_offset.y, camera_distance)
 
 func _craft_axe() -> void:
 	_craft_recipe("stone_axe")
