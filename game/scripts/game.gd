@@ -436,11 +436,16 @@ func _create_world_environment() -> void:
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
 	sun.light_energy = 1.15
-	# GLES3 fragment-uniform limits on older Android GPUs can be exceeded by
-	# directional shadow variants. Keep the sun as a single unshadowed key light;
-	# contact and depth are carried by authored material values and atmospheric fog.
-	sun.shadow_enabled = false
-	sun.directional_shadow_max_distance = 58.0
+	# Use one directional shadow caster on Vulkan Mobile for grounded silhouettes.
+	# Keep shadows disabled on the GLES3 Compatibility fallback: older Android
+	# drivers can exceed fragment-uniform limits with directional shadow variants.
+	var active_renderer: String = RenderingServer.get_current_rendering_method()
+	sun.shadow_enabled = active_renderer == "mobile"
+	sun.directional_shadow_max_distance = 52.0
+	sun.shadow_bias = 0.045
+	sun.shadow_normal_bias = 1.0
+	sun.shadow_opacity = 0.78
+	sun.shadow_blur = 1.0
 	add_child(sun)
 
 func _river_center(z: float) -> float:

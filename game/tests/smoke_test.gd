@@ -31,6 +31,14 @@ func _run() -> void:
 		failures.append("save recovery accepted an invalid primary version instead of restoring the backup")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_backup_path))
+	var active_renderer: String = RenderingServer.get_current_rendering_method()
+	var world_sun: DirectionalLight3D = game.get("sun") as DirectionalLight3D
+	if world_sun == null:
+		failures.append("world key light is missing")
+	elif active_renderer == "gl_compatibility" and world_sun.shadow_enabled:
+		failures.append("Compatibility fallback must keep directional shadows disabled")
+	elif active_renderer == "mobile" and not world_sun.shadow_enabled:
+		failures.append("Vulkan Mobile renderer should enable the optimized single-sun shadow pass")
 	if game.get_node_or_null("World/ValleyTerrain") == null:
 		failures.append("terrain was not created")
 	if game.get_node_or_null("World/Player") == null:
