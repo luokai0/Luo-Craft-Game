@@ -276,8 +276,10 @@ func _run() -> void:
 				if absf(row_min_x - (center_x_sample - left_width_sample)) > 0.001 or absf(row_max_x - (center_x_sample + right_width_sample)) > 0.001:
 					failures.append("river row %d shoreline width does not match the terrain-derived bank position" % row)
 					break
-				if absf(float(game.call("_height_at", row_min_x, z_sample)) - water_level_sample) > 0.06 or absf(float(game.call("_height_at", row_max_x, z_sample)) - water_level_sample) > 0.06:
-					failures.append("river row %d water edge does not meet the terrain shoreline" % row)
+				var left_shore_height: float = float(game.call("_height_at", row_min_x, z_sample))
+				var right_shore_height: float = float(game.call("_height_at", row_max_x, z_sample))
+				if absf(left_shore_height - water_level_sample) > 0.06 or absf(right_shore_height - water_level_sample) > 0.06:
+					failures.append("river row %d water edge mismatch left=%.4f right=%.4f target=%.4f" % [row, left_shore_height, right_shore_height, water_level_sample])
 					break
 		if river_normals.size() != river_vertices.size():
 			failures.append("river smooth-normal data does not match its indexed vertices")
