@@ -81,14 +81,19 @@ func _run() -> void:
 	var tree_points: Array = game.get("forest_tree_points")
 	if tree_points.size() < 50:
 		failures.append("clustered forest placement is incomplete")
+	var forest_spacing_is_valid: bool = true
 	for i in range(tree_points.size()):
+		var point_a: Vector2 = tree_points[i]
 		for j in range(i + 1, tree_points.size()):
-			if (tree_points[i] as Vector2).distance_to(tree_points[j] as Vector2) < 4.79:
-				failures.append("forest trees violate minimum spacing")
-				break
+			var point_b: Vector2 = tree_points[j]
+			if point_a.distance_to(point_b) < 4.79:
+				forest_spacing_is_valid = false
+	if not forest_spacing_is_valid:
+		failures.append("forest trees violate minimum spacing")
 	var shrine_clearing_is_open: bool = true
 	for point_value in tree_points:
-		if (point_value as Vector2).distance_to(Vector2(48.0, -49.0)) < 12.0:
+		var forest_point: Vector2 = point_value
+		if forest_point.distance_to(Vector2(48.0, -49.0)) < 12.0:
 			shrine_clearing_is_open = false
 	if not shrine_clearing_is_open:
 		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
