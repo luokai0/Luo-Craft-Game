@@ -545,7 +545,8 @@ func _run() -> void:
 			if eastern_conifer_counts[pocket_index] < 5:
 				failures.append("eastern forest pocket %d lost its conifer identity (%d)" % [pocket_index, eastern_conifer_counts[pocket_index]])
 		for cluster_index in range(6):
-			if int(tree_cluster_conifer_counts[cluster_index]) != (western_broadleaf_counts[cluster_index] if cluster_index < 3 else eastern_conifer_counts[cluster_index - 3]):
+			var actual_conifer_count: int = int(tree_cluster_counts[cluster_index]) - western_broadleaf_counts[cluster_index] if cluster_index < 3 else eastern_conifer_counts[cluster_index - 3]
+			if int(tree_cluster_conifer_counts[cluster_index]) != actual_conifer_count:
 				failures.append("forest species quota metadata disagrees with placed tree species")
 	var forest_spacing_is_valid: bool = true
 	for i in range(tree_points.size()):
