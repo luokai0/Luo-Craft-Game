@@ -234,8 +234,30 @@ func _run() -> void:
 					break
 			if river_min_normal_y <= 0.0:
 				failures.append("river surface normals must face upward")
-	if game.get_node_or_null("World/MosslightTrail") == null:
-		failures.append("authored trail mesh is missing")
+	var trail_visual: MeshInstance3D = game.get_node_or_null("World/MosslightTrail") as MeshInstance3D
+	if trail_visual == null or not (trail_visual.mesh is ArrayMesh):
+		failures.append("authored trail mesh is missing or has no ArrayMesh")
+	else:
+		var trail_arrays: Array = (trail_visual.mesh as ArrayMesh).surface_get_arrays(0)
+		var trail_vertices: PackedVector3Array = trail_arrays[Mesh.ARRAY_VERTEX]
+		var trail_normals: PackedVector3Array = trail_arrays[Mesh.ARRAY_NORMAL]
+		var trail_indices: PackedInt32Array = trail_arrays[Mesh.ARRAY_INDEX]
+		var trail_segment_count: int = (game.get("trail_points") as Array).size() - 1
+		var expected_trail_vertices: int = trail_segment_count * 22
+		var expected_trail_indices: int = trail_segment_count * 60
+		if trail_vertices.size() != expected_trail_vertices or trail_indices.size() != expected_trail_indices:
+			failures.append("trail ribbon is not built from shared indexed cross-sections")
+		if trail_normals.size() != trail_vertices.size():
+			failures.append("trail smooth-normal data does not match its indexed vertices")
+		else:
+			var trail_min_normal_y: float = 1.0
+			for normal in trail_normals:
+				trail_min_normal_y = minf(trail_min_normal_y, normal.y)
+				if absf(normal.length() - 1.0) > 0.02:
+					failures.append("trail contains a non-normalized surface normal")
+					break
+			if trail_min_normal_y <= 0.0:
+				failures.append("trail surface normals must face upward")
 	if game.get_node_or_null("World/OldTimberBridge") == null:
 		failures.append("river crossing bridge is missing")
 	if game.get_node_or_null("World/WayfinderShrine") == null:

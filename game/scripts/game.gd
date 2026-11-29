@@ -708,34 +708,44 @@ func _create_trail() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_width: float = 1.28
+	var rows_per_segment: int = 11
 	for segment_index in range(trail_points.size() - 1):
 		var start: Vector2 = trail_points[segment_index]
 		var finish: Vector2 = trail_points[segment_index + 1]
 		var direction: Vector2 = (finish - start).normalized()
 		var side: Vector2 = Vector2(-direction.y, direction.x)
-		for step_index in range(10):
-			var t0: float = float(step_index) / 10.0
-			var t1: float = float(step_index + 1) / 10.0
-			var p0: Vector2 = start.lerp(finish, t0)
-			var p1: Vector2 = start.lerp(finish, t1)
-			var left0: Vector3 = Vector3(p0.x + side.x * half_width, _height_at(p0.x + side.x * half_width, p0.y + side.y * half_width) + 0.12, p0.y + side.y * half_width)
-			var right0: Vector3 = Vector3(p0.x - side.x * half_width, _height_at(p0.x - side.x * half_width, p0.y - side.y * half_width) + 0.12, p0.y - side.y * half_width)
-			var left1: Vector3 = Vector3(p1.x + side.x * half_width, _height_at(p1.x + side.x * half_width, p1.y + side.y * half_width) + 0.12, p1.y + side.y * half_width)
-			var right1: Vector3 = Vector3(p1.x - side.x * half_width, _height_at(p1.x - side.x * half_width, p1.y - side.y * half_width) + 0.12, p1.y - side.y * half_width)
+		var segment_base: int = segment_index * rows_per_segment * 2
+		# Emit each cross-section once so neighboring trail quads share normals.
+		for row in range(rows_per_segment):
+			var t: float = float(row) / float(rows_per_segment - 1)
+			var center: Vector2 = start.lerp(finish, t)
+			var left_x: float = center.x + side.x * half_width
+			var left_z: float = center.y + side.y * half_width
+			var right_x: float = center.x - side.x * half_width
+			var right_z: float = center.y - side.y * half_width
 			surface.set_color(Color(0.31, 0.27, 0.19))
-			surface.add_vertex(left0)
-			surface.add_vertex(left1)
-			surface.add_vertex(right0)
-			surface.add_vertex(right0)
-			surface.add_vertex(left1)
-			surface.add_vertex(right1)
+			surface.add_vertex(Vector3(left_x, _height_at(left_x, left_z) + 0.12, left_z))
+			surface.set_color(Color(0.31, 0.27, 0.19))
+			surface.add_vertex(Vector3(right_x, _height_at(right_x, right_z) + 0.12, right_z))
+		# The previous strip order faced down; use the same +Y winding as land
+		# and river, retaining the original path and width.
+		for step_index in range(rows_per_segment - 1):
+			var left_top: int = segment_base + step_index * 2
+			var right_top: int = left_top + 1
+			var left_bottom: int = left_top + 2
+			var right_bottom: int = left_top + 3
+			surface.add_index(left_top)
+			surface.add_index(right_top)
+			surface.add_index(left_bottom)
+			surface.add_index(right_top)
+			surface.add_index(right_bottom)
+			surface.add_index(left_bottom)
 	surface.generate_normals()
 	var trail: MeshInstance3D = MeshInstance3D.new()
 	trail.name = "MosslightTrail"
 	trail.mesh = surface.commit()
 	trail.material_override = trail_material
 	world_root.add_child(trail)
-
 
 func _create_bridge(z: float) -> void:
 	var center_x: float = _river_center(z)
