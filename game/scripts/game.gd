@@ -461,15 +461,15 @@ func _river_center(z: float) -> float:
 	return terrain_sampler.river_center(z)
 
 
-func _river_half_width_at(z: float) -> float:
+func _river_bank_distance_at(z: float, side: float) -> float:
 	var center_x: float = _river_center(z)
 	var water_level: float = _height_at(center_x, z) + 0.52
 	var low: float = 0.0
 	var high: float = 8.2
-	# Find the bank/waterline intersection from the same heightfield used by terrain collision.
-	for _iteration in range(18):
+	# Solve each bank independently: terrain noise is not perfectly symmetric.
+	for _iteration in range(20):
 		var middle: float = (low + high) * 0.5
-		if _height_at(center_x + middle, z) < water_level:
+		if _height_at(center_x + side * middle, z) < water_level:
 			low = middle
 		else:
 			high = middle
@@ -558,10 +558,11 @@ func _create_river() -> void:
 	for row in range(segments + 1):
 		var z: float = -88.0 + float(row) * row_spacing
 		var center_x: float = _river_center(z)
-		var half_width: float = _river_half_width_at(z)
+		var left_width: float = _river_bank_distance_at(z, -1.0)
+		var right_width: float = _river_bank_distance_at(z, 1.0)
 		var water_level: float = _height_at(center_x, z) + 0.52
-		var left_x: float = center_x - half_width
-		var right_x: float = center_x + half_width
+		var left_x: float = center_x - left_width
+		var right_x: float = center_x + right_width
 		surface.set_color(Color(1.0, 1.0, 1.0, 1.0))
 		surface.set_uv(Vector2(float(row) * 0.08, 0.0))
 		surface.add_vertex(Vector3(left_x, water_level, z))

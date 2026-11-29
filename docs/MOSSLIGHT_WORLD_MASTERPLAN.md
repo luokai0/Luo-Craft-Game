@@ -630,6 +630,6 @@ These are implementation choices, not claims of physical-device performance. The
 
 - The main trail approaches the river from the west bank, crosses along X at z = -26, and continues from the east bank toward the shrine. The crossing segment is centered on the existing river centerline.
 - The bridge deck remains 9.2 units across the river and becomes 3.8 units deep along the river. Its top surface is aligned to the sampled bank heights at both ends, with a small deck pitch derived from the bank-height difference.
-- The river uses three vertices per row (left shoreline, center channel, right shoreline). Each row shares one water level, while the shoreline half-width is found by binary search against the same terrain sampler. The waterline must meet terrain within 0.06 units.
+- The river uses three vertices per row (left shoreline, center channel, right shoreline). Each row shares one water level, while the left and right shoreline distances are independently found by binary search against the same terrain sampler, because procedural terrain is not perfectly symmetric. The waterline must meet terrain within 0.06 units on both sides.
 - The channel transition is narrowed to match the bridge and river scale. The 0.52-unit water depth is explicit and is reused by the waterfall surface.
 - Regression tests must prove the trail crosses perpendicular to the river, the bridge deck meets both banks, and every river row meets the terrain at both edges.

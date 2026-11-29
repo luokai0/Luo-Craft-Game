@@ -251,7 +251,8 @@ func _run() -> void:
 			for row in range(129):
 				var z_sample: float = -88.0 + float(row) * (176.0 / 128.0)
 				var center_x_sample: float = float(game.call("_river_center", z_sample))
-				var half_width_sample: float = float(game.call("_river_half_width_at", z_sample))
+				var left_width_sample: float = float(game.call("_river_bank_distance_at", z_sample, -1.0))
+				var right_width_sample: float = float(game.call("_river_bank_distance_at", z_sample, 1.0))
 				var water_level_sample: float = float(game.call("_height_at", center_x_sample, z_sample)) + 0.52
 				var row_vertices: Array[Vector3] = []
 				for vertex in river_vertices:
@@ -272,7 +273,7 @@ func _run() -> void:
 				if absf(row_min_y - water_level_sample) > 0.001 or absf(row_max_y - water_level_sample) > 0.001:
 					failures.append("river row %d water surface varies across the channel: min=%.4f max=%.4f expected=%.4f" % [row, row_min_y, row_max_y, water_level_sample])
 					break
-				if absf(row_min_x - (center_x_sample - half_width_sample)) > 0.001 or absf(row_max_x - (center_x_sample + half_width_sample)) > 0.001:
+				if absf(row_min_x - (center_x_sample - left_width_sample)) > 0.001 or absf(row_max_x - (center_x_sample + right_width_sample)) > 0.001:
 					failures.append("river row %d shoreline width does not match the terrain-derived bank position" % row)
 					break
 				if absf(float(game.call("_height_at", row_min_x, z_sample)) - water_level_sample) > 0.06 or absf(float(game.call("_height_at", row_max_x, z_sample)) - water_level_sample) > 0.06:
