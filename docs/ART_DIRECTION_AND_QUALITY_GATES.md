@@ -4,7 +4,7 @@
 A premium-feeling, Android-first 3D survival adventure. The first biome is Mosslight Valley. The target is stylized high-fidelity realism, not generic low-poly primitives and not noisy photorealism.
 
 ## Visual language
-- **Silhouette:** readable at third-person mobile camera distance; trees have layered crowns and visible trunks, rocks have angular profiles, plants have distinct leaf and berry silhouettes, wildlife has anatomically readable proportions.
+- **Silhouette:** readable at third-person mobile camera distance; forests mix broadleaf and conifer masses, rocks form irregular outcrops, the understory layers ferns/moss/fallen timber, riverbanks carry reeds and pebbles, and wildlife has anatomically readable proportions.
 - **Palette:** deep pine and moss greens, cool river teal, slate stone, warm amber firelight, muted leather and linen. Keep gameplay resources distinguishable without relying on color alone.
 - **Materials:** mostly matte natural surfaces (roughness 0.68–0.96); water is the deliberate glossy/translucent exception; metal and wet surfaces are sparse accents.
 - **Lighting:** one primary sun, restrained ambient fill, fog for depth, warm local lights at camps. Avoid relying on expensive mobile-only unsupported effects.

@@ -23,14 +23,16 @@ The heightfield combines decorrelated seeded fields:
 - a small detail field for natural surface variation;
 - a distance-shaped basin and a shallow river-channel cut.
 
-Ground colour is a separate moisture/elevation lookup: dry meadow, damp moss, warm riverbank soil and exposed ridge stone. The river and trail use the same height function as the terrain so their surfaces follow the land.
+Ground colour is a separate moisture/elevation lookup: dry meadow, damp moss, warm riverbank soil and exposed ridge stone. The river and trail use the same height function as the terrain so their surfaces follow the land. A controlled elevation drop forms Mosslight Falls and its low-cost mist layer.
 
 ## Scatter rules
 - Keep the spawn clearing and trail corridor free of large harvestables.
 - Place forest trees around authored cluster centres, not uniformly across the map; enforce minimum spacing and preserve clear landmark sightlines.
 - Use a deterministic per-tree visual seed so changing one canopy does not reshuffle the landscape.
 - Concentrate berry and fiber plants along the river's moist banks.
-- Concentrate boulders around the outer ridge.
+- Concentrate boulders around the outer ridge and build them as irregular outcrops, not isolated spheres.
+- Layer fern fronds, flattened moss carpets and fallen timber through forest pockets.
+- Add reed clusters and pebble deposits along the water's shallow edges.
 - Use MultiMesh for repeated shoreline pebbles, grass and wildflowers.
 - Keep the same world seed and world-generation version in save data.
 
