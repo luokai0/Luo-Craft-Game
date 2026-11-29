@@ -688,3 +688,6 @@ These are implementation choices, not claims of physical-device performance. The
 - Use the generated centerline for vegetation/resource exclusion distances so the visual trail and scatter-clearance logic agree.
 - Correct the river shader's time scroll to follow the longitudinal U axis. U increases with river row/z, while V spans the channel width; the old shader moved the wave pattern across the river.
 - Add a dedicated headless shader compile runner and execute it in CI after import. Resource loading alone does not force Godot's lazy shader compiler to validate source.
+
+
+**Join refinement:** subdivision is adaptive rather than uniform. The forest approach/exit curves receive eight Catmull–Rom samples per authored segment; the bridge approach, crossing and exit retain their original single miter sections. This avoids introducing tiny twisted quads immediately beside the sharp bridge-corner miters while still smoothing the long approach arcs.

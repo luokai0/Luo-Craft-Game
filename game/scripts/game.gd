@@ -807,11 +807,15 @@ func _build_trail_centerline() -> Array[Vector2]:
 		var p0: Vector2 = trail_points[maxi(0, segment_index - 1)]
 		var p3: Vector2 = trail_points[mini(trail_points.size() - 1, segment_index + 2)]
 		# Keep the three-part bridge approach/crossing/exit geometry straight.
+		# Do not insert extra cross-sections inside these sharp miter joins:
+		# the authored corner section already joins the adjacent straight spans.
 		var preserve_route_line: bool = segment_index >= 2 and segment_index <= 5
-		for subdivision in range(SUBDIVISIONS):
-			var t: float = float(subdivision) / float(SUBDIVISIONS)
-			var sample: Vector2 = p1.lerp(p2, t) if preserve_route_line else _catmull_rom_2d(p0, p1, p2, p3, t)
-			result.append(sample)
+		if preserve_route_line:
+			result.append(p1)
+		else:
+			for subdivision in range(SUBDIVISIONS):
+				var t: float = float(subdivision) / float(SUBDIVISIONS)
+				result.append(_catmull_rom_2d(p0, p1, p2, p3, t))
 	result.append(trail_points[trail_points.size() - 1])
 	return result
 
