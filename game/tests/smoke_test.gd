@@ -55,6 +55,7 @@ func _run() -> void:
 		failures.append("third-person camera boom must angle down toward the player and terrain")
 	if absf(gameplay_camera.rotation_degrees.x) > 0.1:
 		failures.append("camera pitch must be owned by the camera boom, not double-applied on the camera")
+	print("CAMERA_RIG distance=%.3f colliding=%s collider=%s" % [gameplay_camera.position.z, str(camera_collision_ray.is_colliding()), str(camera_collision_ray.get_collider())])
 	if gameplay_camera.position.z < 5.8:
 		failures.append("third-person camera is not positioned behind the player at the intended follow distance")
 	if not camera_collision_ray.enabled or camera_collision_ray.target_position.z < 5.8:
