@@ -24,6 +24,10 @@ adb shell getprop ro.product.cpu.abi >> game/build/android-emulator-version.txt
 adb logcat -c
 adb install -r game/build/LuoCraftGame.apk
 adb shell monkey -p com.luoscreations.luocraftgame 1
+# Dismiss Android's first-launch immersive-mode notice so the capture shows the game.
+sleep 2
+adb shell input tap 1255 430
+sleep 10
 
 launched=0
 for attempt in $(seq 1 45); do

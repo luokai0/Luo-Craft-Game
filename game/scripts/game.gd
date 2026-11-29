@@ -727,14 +727,8 @@ func _create_wayfinder_shrine(location: Vector2) -> void:
 	lantern_glow.material_override = flame_material
 	lantern_glow.position = Vector3(2.25, 2.65, 0.05)
 	shrine.add_child(lantern_glow)
-	var shrine_light: OmniLight3D = OmniLight3D.new()
-	shrine_light.name = "WayfinderGlow"
-	shrine_light.light_color = Color(1.0, 0.58, 0.25)
-	shrine_light.light_energy = 0.7
-	shrine_light.omni_range = 7.5
-	shrine_light.shadow_enabled = false
-	shrine_light.position = Vector3(2.25, 2.7, 0.05)
-	shrine.add_child(shrine_light)
+	# Keep the lantern emissive rather than adding another point light: the
+	# Compatibility renderer has a strict GLES3 fragment-uniform budget.
 
 
 func _create_riverbank_details() -> void:
@@ -945,14 +939,8 @@ func _create_whispering_stone_circle(location: Vector2) -> void:
 	rune.material_override = rune_material
 	rune.position.y = 0.62
 	circle.add_child(rune)
-	var rune_light: OmniLight3D = OmniLight3D.new()
-	rune_light.name = "RuneGlow"
-	rune_light.light_color = Color(0.24, 0.82, 0.68)
-	rune_light.light_energy = 0.45
-	rune_light.omni_range = 5.0
-	rune_light.shadow_enabled = false
-	rune_light.position.y = 0.9
-	circle.add_child(rune_light)
+	# The rune's restrained emissive material supplies its glow without a
+	# second scene-wide point light on low-limit GLES3 devices.
 
 func _scatter_resources() -> void:
 	var id_counter: int = 0
