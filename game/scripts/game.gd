@@ -22,6 +22,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_sampler: RefCounted
 var trail_points: Array[Vector2] = []
 var trail_surface_points: Array[Vector2] = []
+var meadow_candidate_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
@@ -132,6 +133,7 @@ func _ready() -> void:
 	_create_mosslight_falls()
 	_create_world_landmarks()
 	_scatter_resources()
+	_build_meadow_candidate_pool()
 	_scatter_ground_details()
 	_scatter_wildflowers()
 	_scatter_ferns()
@@ -637,18 +639,15 @@ func _scatter_wildflowers() -> void:
 	var flower_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	flower_rng.seed = WORLD_SEED + 631
 	var flower_points: Array[Vector2] = []
-	for i in range(180):
-		for attempt in range(72):
-			var candidate: Vector2 = _random_meadow_point(flower_rng)
-			var overlaps_flower: bool = false
-			for existing in flower_points:
-				if candidate.distance_to(existing) < 1.35:
-					overlaps_flower = true
-					break
-			if overlaps_flower:
-				continue
-			flower_points.append(candidate)
-			break
+	var available_pool_indices: Array[int] = []
+	for pool_index in range(meadow_candidate_points.size()):
+		available_pool_indices.append(pool_index)
+	var target_flower_count: int = mini(180, available_pool_indices.size())
+	for i in range(target_flower_count):
+		var chosen_slot: int = flower_rng.randi_range(0, available_pool_indices.size() - 1)
+		var chosen_pool_index: int = available_pool_indices[chosen_slot]
+		flower_points.append(meadow_candidate_points[chosen_pool_index])
+		available_pool_indices.remove_at(chosen_slot)
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -1348,21 +1347,33 @@ func _is_meadow_detail_point_valid(point: Vector2) -> bool:
 	return true
 
 
-func _random_meadow_point(source_rng: RandomNumberGenerator) -> Vector2:
-	for attempt in range(72):
-		var angle: float = source_rng.randf_range(0.0, TAU)
-		var radius: float = sqrt(source_rng.randf()) * 78.0
+func _build_meadow_candidate_pool() -> void:
+	meadow_candidate_points.clear()
+	var pool_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	pool_rng.seed = WORLD_SEED + 701
+	for attempt in range(4800):
+		var angle: float = pool_rng.randf_range(0.0, TAU)
+		var radius: float = sqrt(pool_rng.randf()) * 78.0
 		var candidate: Vector2 = Vector2(cos(angle), sin(angle)) * radius
-		if _is_meadow_detail_point_valid(candidate):
-			return candidate
-	var fallback_points: Array[Vector2] = [
-		Vector2(-24.0, 20.0), Vector2(0.0, 38.0), Vector2(32.0, 18.0),
-		Vector2(-28.0, -18.0), Vector2(0.0, -42.0)
-	]
-	for fallback in fallback_points:
-		if _is_meadow_detail_point_valid(fallback):
-			return fallback
-	return Vector2(0.0, 32.0)
+		if not _is_meadow_detail_point_valid(candidate):
+			continue
+		var overlaps_pool_point: bool = false
+		for existing in meadow_candidate_points:
+			if candidate.distance_to(existing) < 1.8:
+				overlaps_pool_point = true
+				break
+		if overlaps_pool_point:
+			continue
+		meadow_candidate_points.append(candidate)
+		if meadow_candidate_points.size() >= 720:
+			break
+	print("MEADOW_CANDIDATE_POOL size=%d attempts=4800" % meadow_candidate_points.size())
+
+
+func _random_meadow_point(source_rng: RandomNumberGenerator) -> Vector2:
+	if meadow_candidate_points.is_empty():
+		return Vector2(-24.0, 20.0)
+	return meadow_candidate_points[source_rng.randi_range(0, meadow_candidate_points.size() - 1)]
 
 
 func _terrain_aligned_basis(x: float, z: float, yaw: float, scale: Vector3 = Vector3.ONE) -> Basis:

@@ -713,3 +713,6 @@ These are implementation choices, not claims of physical-device performance. The
 - Align ground-cover instances to the sampled terrain normal (with species-appropriate lean) so moss, grass, flowers, pebbles and reeds sit with the land rather than hovering on a flat world-up plane.
 - Keep trees upright for readability and existing trunk collision; preserve the partial terrain tilt on rock outcrop clusters.
 - Add placement-point metadata to each MultiMesh family and headless checks for biome masks, moisture, spacing, resource bank placement and minimum family counts.
+
+
+**Meadow generation performance refinement:** the valid meadow mask is sampled once into a deterministic, minimum-spaced candidate pool (up to 720 points). Grass samples from that pool with replacement; flower drifts select unique pool entries. This avoids repeatedly evaluating trail distance, slope and forest influence for every individual instance while keeping biome validation and placement deterministic.

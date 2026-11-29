@@ -49,7 +49,10 @@ jobs:
             exit 1
           fi
       - name: Run smoke test
-        run: godot --headless --path game --script res://tests/smoke_test.gd
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path game --script res://tests/smoke_test.gd 2>&1 | tee "$RUNNER_TEMP/luo-smoke.log"
 
   android-apk:
     timeout-minutes: 35

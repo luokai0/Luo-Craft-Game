@@ -257,6 +257,9 @@ func _run() -> void:
 	var ground_details: MultiMeshInstance3D = game.get_node("World/GroundDetails") as MultiMeshInstance3D
 	if ground_details.multimesh.instance_count < 400:
 		failures.append("instanced ground detail population is missing")
+	var meadow_pool: Array = game.get("meadow_candidate_points") as Array
+	if meadow_pool.size() < 180:
+		failures.append("open meadow candidate pool is too small for stable flower distribution")
 	var grass_points: Array = ground_details.get_meta("placement_points", []) as Array
 	if grass_points.size() != ground_details.multimesh.instance_count:
 		failures.append("meadow grass placement diagnostics do not match the rendered instance count")
