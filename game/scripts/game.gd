@@ -511,6 +511,7 @@ func _create_terrain() -> void:
 	terrain_body.collision_layer = 1
 	terrain_body.collision_mask = 1
 	var terrain_visual: MeshInstance3D = MeshInstance3D.new()
+	terrain_visual.name = "TerrainSurface"
 	terrain_visual.mesh = terrain_mesh
 	terrain_visual.material_override = grass_material
 	terrain_body.add_child(terrain_visual)

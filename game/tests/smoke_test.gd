@@ -51,9 +51,11 @@ func _run() -> void:
 	var terrain_collision: CollisionShape3D = terrain_body.get_node_or_null("TerrainCollision") as CollisionShape3D
 	if terrain_collision == null or terrain_collision.shape == null:
 		failures.append("valley terrain has no active collision shape")
-	var terrain_visual: MeshInstance3D = terrain_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
-	if terrain_visual == null or not terrain_visual.mesh is ArrayMesh:
+	var terrain_visual: MeshInstance3D = terrain_body.get_node_or_null("TerrainSurface") as MeshInstance3D
+	if terrain_visual == null:
 		failures.append("valley terrain render mesh is missing")
+	elif terrain_visual.mesh == null or not (terrain_visual.mesh is ArrayMesh):
+		failures.append("valley terrain render mesh is not an ArrayMesh")
 	else:
 		var terrain_arrays: Array = (terrain_visual.mesh as ArrayMesh).surface_get_arrays(0)
 		var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
