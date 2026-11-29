@@ -40,12 +40,34 @@ if [ "$launched" -ne 1 ]; then
   exit 1
 fi
 
+# Wait for the actual game scene before asking Android UIAutomator for the window tree.
+# On a cold Android 15 boot, uiautomator can return success before its XML file exists.
+ready=0
+for attempt in $(seq 1 90); do
+  if adb logcat -d | grep -F "AETHERWILD_GAMEPLAY_READY" >/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
+  adb shell dumpsys activity activities > game/build/android-activities.txt || true
+  echo "::error::Aetherwild did not report gameplay readiness within 90 seconds."
+  exit 1
+fi
+
 # Android 15's immersive-mode confirmation moves with emulator density/resolution.
-# Read the actual accessibility bounds for the Got it button instead of guessing coordinates.
-for attempt in $(seq 1 5); do
-  if timeout 10s adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1; then
+# Read the real accessibility bounds; never assume a dump succeeded unless its file exists.
+window_dumped=0
+for attempt in $(seq 1 8); do
+  adb shell rm -f /sdcard/window.xml >/dev/null 2>&1 || true
+  if timeout 10s adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 \
+      && adb shell test -s /sdcard/window.xml >/dev/null 2>&1; then
     adb shell cat /sdcard/window.xml > game/build/android-window-before.xml
-    if tap_coordinates="$(python3 - game/build/android-window-before.xml <<'PY'
+    window_dumped=1
+    if grep -Eiq "Viewing full screen|Got it" game/build/android-window-before.xml; then
+      if tap_coordinates="$(python3 - game/build/android-window-before.xml <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -55,7 +77,7 @@ for node in root.iter():
     text = node.attrib.get("text", "").strip().lower()
     description = node.attrib.get("content-desc", "").strip().lower()
     if text == "got it" or description == "got it":
-        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
         if match:
             x1, y1, x2, y2 = map(int, match.groups())
             print((x1 + x2) // 2, (y1 + y2) // 2)
@@ -63,51 +85,37 @@ for node in root.iter():
 raise SystemExit(1)
 PY
 )"; then
-      read -r tap_x tap_y <<< "$tap_coordinates"
-      echo "Dismissing Android immersive prompt at $tap_x,$tap_y"
-      adb shell input tap "$tap_x" "$tap_y"
-      sleep 2
-    elif grep -Fq "Viewing full screen" game/build/android-window-before.xml; then
-      echo "Accessibility bounds missing; using verified Android 15 fallback tap."
-      adb shell input tap 1255 430
-      sleep 2
-    else
+        read -r tap_x tap_y <<< "$tap_coordinates"
+        echo "Dismissing Android immersive prompt at $tap_x,$tap_y"
+        adb shell input tap "$tap_x" "$tap_y"
+        sleep 2
+        window_dumped=0
+        continue
+      fi
+      echo "::error::Immersive prompt found, but its Got it button bounds could not be resolved."
       break
     fi
-  else
-    sleep 1
-  fi
-done
-
-if timeout 10s adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1; then
-  adb shell cat /sdcard/window.xml > game/build/android-window.xml
-  if grep -Eiq "Viewing full screen|Got it" game/build/android-window.xml; then
-    echo "::error::Android immersive-mode prompt remains visible after accessibility-based dismissal."
-    exit 1
-  fi
-fi
-
-# Wait for the game scene to finish constructing; a live Android process alone is not readiness.
-ready=0
-for attempt in $(seq 1 60); do
-  if adb logcat -d | grep -F "AETHERWILD_GAMEPLAY_READY" >/dev/null; then
-    ready=1
     break
   fi
   sleep 1
 done
-if [ "$ready" -ne 1 ]; then
-  adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
-  echo "::error::Aetherwild did not report gameplay readiness within 60 seconds."
-  exit 1
-fi
 
-sleep 5
+# Capture diagnostics before any UI or screenshot assertion can fail.
+sleep 3
 adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
 adb shell dumpsys package com.luoscreations.luocraftgame > game/build/android-package-dump.txt || true
 adb shell dumpsys activity activities > game/build/android-activities.txt || true
 adb shell screencap -p /sdcard/luo-craft-emulator.png
 adb pull /sdcard/luo-craft-emulator.png game/build/android-emulator-screenshot.png
+
+if [ "$window_dumped" -ne 1 ]; then
+  echo "::error::Android UIAutomator could not produce a readable window hierarchy after gameplay startup."
+  exit 1
+fi
+if grep -Eiq "Viewing full screen|Got it" game/build/android-window-before.xml; then
+  echo "::error::Android immersive-mode prompt remains visible after accessibility-based dismissal."
+  exit 1
+fi
 
 if [ "$launched" -ne 1 ]; then
   grep -Ei -C 8 "Godot|AndroidRuntime|FATAL|Exception|error|failed|libgodot|dlopen|OpenGL|Vulkan" game/build/android-emulator-logcat.txt || cat game/build/android-emulator-logcat.txt
