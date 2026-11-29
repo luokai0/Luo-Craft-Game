@@ -8,7 +8,7 @@ A premium-feeling, Android-first 3D survival adventure. The first biome is Mossl
 - **Palette:** deep pine and moss greens, cool river teal, slate stone, warm amber firelight, muted leather and linen. Keep gameplay resources distinguishable without relying on color alone.
 - **Materials:** mostly matte natural surfaces (roughness 0.68–0.96); water is the deliberate glossy/translucent exception; metal and wet surfaces are sparse accents.
 - **Lighting:** one primary sun, restrained ambient fill, fog for depth, warm local lights at camps. Avoid relying on expensive mobile-only unsupported effects.
-- **Composition:** a sheltered spawn clearing, a readable river corridor, tree masses framing the horizon, landmarks visible from the starting area, and clear paths through foliage.
+- **Composition:** an open starter clearing, a carved meandering river, clustered woodland pockets, raised outer ridges, a walkable timber crossing, a readable earth trail and a lantern-lit shrine destination.
 - **Motion:** wind is slow and layered; player locomotion has anticipation, alternating limbs and grounded foot contact; wildlife uses state-driven locomotion and idle behaviour; impacts use restrained camera and particle feedback.
 - **UI:** landscape-first, touch-first, safe-area aware, high contrast, scalable text, no essential action hidden behind a tiny target.
 

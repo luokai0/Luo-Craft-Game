@@ -1,6 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
+const WORLD_GENERATION_VERSION: int = 2
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
@@ -471,9 +472,9 @@ func _create_trail() -> void:
 			var t1: float = float(step_index + 1) / 10.0
 			var p0: Vector2 = start.lerp(finish, t0)
 			var p1: Vector2 = start.lerp(finish, t1)
-			var left0: Vector3 = Vector3(p0.x + side.x * half_width, _height_at(p0.x + side.x * half_width, p0.y + side.y * half_width) + 0.045, p0.y + side.y * half_width)
+			var left0: Vector3 = Vector3(p0.x + side.x * half_width, _height_at(p0.x + side.x * half_width, p0.y + side.y * half_width) + 0.12, p0.y + side.y * half_width)
 			var right0: Vector3 = Vector3(p0.x - side.x * half_width, _height_at(p0.x - side.x * half_width, p0.y - side.y * half_width) + 0.045, p0.y - side.y * half_width)
-			var left1: Vector3 = Vector3(p1.x + side.x * half_width, _height_at(p1.x + side.x * half_width, p1.y + side.y * half_width) + 0.045, p1.y + side.y * half_width)
+			var left1: Vector3 = Vector3(p1.x + side.x * half_width, _height_at(p1.x + side.x * half_width, p1.y + side.y * half_width) + 0.12, p1.y + side.y * half_width)
 			var right1: Vector3 = Vector3(p1.x - side.x * half_width, _height_at(p1.x - side.x * half_width, p1.y - side.y * half_width) + 0.045, p1.y - side.y * half_width)
 			surface.set_color(Color(0.31, 0.27, 0.19))
 			surface.add_vertex(left0)
@@ -1949,7 +1950,8 @@ func _save_game() -> void:
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 5,
+		"version": 6,
+		"world_generation_version": WORLD_GENERATION_VERSION,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
@@ -1973,7 +1975,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 5:
+	if version < 1 or version > 6:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -1987,28 +1989,37 @@ func _load_game() -> void:
 		thirst = clampf(float(survival.get("thirst", thirst)), 0.0, 100.0)
 		health = clampf(float(survival.get("health", health)), 0.0, 100.0)
 		stamina = clampf(float(survival.get("stamina", stamina)), 0.0, 100.0)
+	var saved_world_version: int = int(data.get("world_generation_version", 1))
+	var world_layout_migrated: bool = saved_world_version != WORLD_GENERATION_VERSION
 	var pos: Variant = data.get("player_position", [])
 	if pos is Array and pos.size() == 3:
-		player.global_position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
-	var saved_regrowth_data: Variant = data.get("regrowth_data", {})
-	if saved_regrowth_data is Dictionary:
-		regrowth_data = saved_regrowth_data.duplicate(true)
-	var saved_regrowth_timers: Variant = data.get("regrowth_timers", {})
-	if saved_regrowth_timers is Dictionary:
-		regrowth_timers = saved_regrowth_timers.duplicate(true)
-	var harvested: Variant = data.get("harvested", [])
-	if harvested is Array:
-		for value in harvested:
-			var world_id: String = str(value)
-			harvested_ids.append(world_id)
-			if resource_nodes.has(world_id):
-				var node: Node = resource_nodes[world_id] as Node
-				if is_instance_valid(node):
-					node.queue_free()
-				resource_nodes.erase(world_id)
-			if regrowth_data.has(world_id) and not regrowth_timers.has(world_id):
-				var regrowth_entry: Dictionary = regrowth_data[world_id]
-				regrowth_timers[world_id] = float(regrowth_entry.get("remaining", _regrowth_duration(str(regrowth_entry.get("type", "")))))
+		var restored_position: Vector3 = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		if world_layout_migrated:
+			restored_position.y = _height_at(restored_position.x, restored_position.z) + 0.08
+		player.global_position = restored_position
+	# Resource IDs and regrowth coordinates belong to a particular generated layout.
+	# Preserve inventory, survival, buildings and player progress, but regenerate nodes
+	# when loading a save made against the previous terrain layout.
+	if not world_layout_migrated:
+		var saved_regrowth_data: Variant = data.get("regrowth_data", {})
+		if saved_regrowth_data is Dictionary:
+			regrowth_data = saved_regrowth_data.duplicate(true)
+		var saved_regrowth_timers: Variant = data.get("regrowth_timers", {})
+		if saved_regrowth_timers is Dictionary:
+			regrowth_timers = saved_regrowth_timers.duplicate(true)
+		var harvested: Variant = data.get("harvested", [])
+		if harvested is Array:
+			for value in harvested:
+				var world_id: String = str(value)
+				harvested_ids.append(world_id)
+				if resource_nodes.has(world_id):
+					var node: Node = resource_nodes[world_id] as Node
+					if is_instance_valid(node):
+						node.queue_free()
+					resource_nodes.erase(world_id)
+				if regrowth_data.has(world_id) and not regrowth_timers.has(world_id):
+					var regrowth_entry: Dictionary = regrowth_data[world_id]
+					regrowth_timers[world_id] = float(regrowth_entry.get("remaining", _regrowth_duration(str(regrowth_entry.get("type", "")))))
 	var saved_fires: Variant = data.get("campfires", [])
 	if saved_fires is Array:
 		for coords in saved_fires:
@@ -2034,7 +2045,10 @@ func _load_game() -> void:
 				workbench_positions.append(point)
 				workbench_facings.append(facing)
 				_create_workbench(point, facing)
-	_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
+	if world_layout_migrated:
+		_set_message("VALLEY RENEWED  •  your camp and progress are preserved.", 4.0)
+	else:
+		_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inventory_open:
