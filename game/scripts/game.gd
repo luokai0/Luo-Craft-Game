@@ -1431,14 +1431,14 @@ func _scatter_forest_shrubs() -> void:
 					fallback_canopy.material_override = leaf_material
 					fallback_canopy.position.y = 0.55
 					shrub.add_child(fallback_canopy)
-			shrub.name = "ForestShrub_%02d" % forest_shrub_points.size()
-			shrub.position = Vector3(candidate.x, _height_at(candidate.x, candidate.y), candidate.y)
-			shrub.rotation.y = shrub_rng.randf_range(0.0, TAU)
-			shrub.scale = Vector3.ONE * shrub_rng.randf_range(0.58, 0.82)
-			shrub.set_meta("forest_cluster_index", cluster_index)
-			shrub_root.add_child(shrub)
-			placed_shrub = true
-			break
+				shrub.name = "ForestShrub_%02d" % forest_shrub_points.size()
+				shrub.position = Vector3(candidate.x, _height_at(candidate.x, candidate.y), candidate.y)
+				shrub.rotation.y = shrub_rng.randf_range(0.0, TAU)
+				shrub.scale = Vector3.ONE * shrub_rng.randf_range(0.58, 0.82)
+				shrub.set_meta("forest_cluster_index", cluster_index)
+				shrub_root.add_child(shrub)
+				placed_shrub = true
+				break
 		if not placed_shrub:
 			print("FOREST_SHRUB_SLOT_SKIPPED cluster=%d slot=%d" % [cluster_index, shrub_index])
 	shrub_root.set_meta("placement_points", forest_shrub_points.duplicate())
