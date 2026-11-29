@@ -87,11 +87,34 @@ func _run() -> void:
 			if collider_heights.size() != terrain_vertices.size():
 				failures.append("terrain collision sample count does not match rendered height samples")
 			else:
-				var maximum_height_delta: float = 0.0
-				for sample_index in range(collider_heights.size()):
-					maximum_height_delta = maxf(maximum_height_delta, absf(collider_heights[sample_index] - terrain_vertices[sample_index].y))
-				if maximum_height_delta > 0.0001:
-					failures.append("terrain visual/collision height samples diverge by %.5f m" % maximum_height_delta)
+				var maximum_direct_delta: float = 0.0
+				var maximum_reverse_x_delta: float = 0.0
+				var maximum_reverse_z_delta: float = 0.0
+				var maximum_reverse_both_delta: float = 0.0
+				var maximum_coordinate_mapped_delta: float = 0.0
+				var maximum_grid_position_error: float = 0.0
+				var terrain_extent: float = float(game.get("WORLD_RADIUS"))
+				for z_index in range(105):
+					for x_index in range(105):
+						var vertex_index: int = z_index * 105 + x_index
+						var vertex: Vector3 = terrain_vertices[vertex_index]
+						var direct_index: int = vertex_index
+						var reverse_x_index: int = z_index * 105 + (104 - x_index)
+						var reverse_z_index: int = (104 - z_index) * 105 + x_index
+						var reverse_both_index: int = (104 - z_index) * 105 + (104 - x_index)
+						maximum_direct_delta = maxf(maximum_direct_delta, absf(collider_heights[direct_index] - vertex.y))
+						maximum_reverse_x_delta = maxf(maximum_reverse_x_delta, absf(collider_heights[reverse_x_index] - vertex.y))
+						maximum_reverse_z_delta = maxf(maximum_reverse_z_delta, absf(collider_heights[reverse_z_index] - vertex.y))
+						maximum_reverse_both_delta = maxf(maximum_reverse_both_delta, absf(collider_heights[reverse_both_index] - vertex.y))
+						var mapped_x: int = clampi(roundi((vertex.x + terrain_extent) / expected_sample_spacing), 0, 104)
+						var mapped_z: int = clampi(roundi((vertex.z + terrain_extent) / expected_sample_spacing), 0, 104)
+						var expected_x: float = -terrain_extent + float(mapped_x) * expected_sample_spacing
+						var expected_z: float = -terrain_extent + float(mapped_z) * expected_sample_spacing
+						maximum_grid_position_error = maxf(maximum_grid_position_error, Vector2(vertex.x - expected_x, vertex.z - expected_z).length())
+						var mapped_index: int = mapped_z * 105 + mapped_x
+						maximum_coordinate_mapped_delta = maxf(maximum_coordinate_mapped_delta, absf(collider_heights[mapped_index] - vertex.y))
+				if maximum_direct_delta > 0.0001 or maximum_coordinate_mapped_delta > 0.0001 or maximum_grid_position_error > 0.0001:
+					failures.append("terrain parity diagnostics direct=%.5f mapped=%.5f grid_position=%.5f reverse_x=%.5f reverse_z=%.5f reverse_both=%.5f" % [maximum_direct_delta, maximum_coordinate_mapped_delta, maximum_grid_position_error, maximum_reverse_x_delta, maximum_reverse_z_delta, maximum_reverse_both_delta])
 			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / 104.0
 			if absf(terrain_collision.scale.x - expected_sample_spacing) > 0.0001 or absf(terrain_collision.scale.z - expected_sample_spacing) > 0.0001:
 				failures.append("terrain collision sample spacing does not match the rendered grid")
