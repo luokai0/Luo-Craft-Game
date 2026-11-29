@@ -43,6 +43,9 @@ Keep the existing Aetherwild: The Living Frontier direction. QA fixes should pre
 - The game currently has manual/checkpoint saves but needs a dedicated, throttled autosave path and app-pause/close persistence.
 - Placed shelter, workbench and campfire need physical collision and safe placement validation; visuals alone are not enough.
 - The timber bridge needs a verified walkable approach from both banks, not just a deck mesh and collision.
+- River drinking proximity currently compares against a fixed X coordinate instead of the meandering river centre; test both banks along the river curve.
+- The HUD day label is currently fixed at DAY 01; add a persisted world-day counter and test midnight rollover.
+- Procedural placement fallback points must preserve spacing and exclusion constraints when random attempts are exhausted.
 - HUD safe-area and aspect-ratio checks need a landscape resolution sweep, including narrow and ultrawide phones.
 - Measure and reduce the universal APK size only after inspecting ABI and asset contributions; do not trade away required device coverage without a documented packaging decision.
 
