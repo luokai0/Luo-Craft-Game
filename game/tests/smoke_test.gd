@@ -63,7 +63,7 @@ func _run() -> void:
 		failures.append("bridge is not aligned to the river crossing")
 	if float(game.call("_distance_to_trail", Vector2(0.0, 0.0))) > 0.2:
 		failures.append("trail does not begin at the player clearing")
-	if float(game.call("_distance_to_trail", Vector2(48.0, -49.0)) > 0.2:
+	if float(game.call("_distance_to_trail", Vector2(48.0, -49.0))) > 0.2:
 		failures.append("trail does not reach the shrine landmark")
 	var center_height: float = float(game.call("_height_at", 8.0, 0.0))
 	var ridge_height: float = float(game.call("_height_at", 78.0, 72.0))

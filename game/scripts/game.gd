@@ -736,7 +736,7 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	trunk.material_override = trunk_material
 	trunk.position.y = 1.5
 	body.add_child(trunk)
- 	# Each tree owns a deterministic visual stream so canopy variation cannot reshuffle world placement.
+	# Each tree owns a deterministic visual stream so canopy variation cannot reshuffle world placement.
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
 	var canopy_scale: float = tree_rng.randf_range(0.86, 1.20)
