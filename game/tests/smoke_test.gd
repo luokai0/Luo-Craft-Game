@@ -64,7 +64,8 @@ func _run() -> void:
 		var grid_x: float = -float(game.get("WORLD_RADIUS")) + float(grid_sample.x) * terrain_grid_spacing
 		var grid_z: float = -float(game.get("WORLD_RADIUS")) + float(grid_sample.y) * terrain_grid_spacing
 		var cached_slope: float = float(sampler.call("slope_from_grid", cached_height_samples, terrain_grid_width, grid_sample.x, grid_sample.y, terrain_grid_spacing))
-		var sampled_slope: float = float(sampler.call("slope_at", grid_x, grid_z))
+		var sampled_normal: Vector3 = sampler.call("surface_normal", grid_x, grid_z, terrain_grid_spacing)
+		var sampled_slope: float = 1.0 - sampled_normal.y
 		if absf(cached_slope - sampled_slope) > 0.0001:
 			failures.append("cached terrain slope does not match authoritative sampler at grid sample %s" % str(grid_sample))
 			break
