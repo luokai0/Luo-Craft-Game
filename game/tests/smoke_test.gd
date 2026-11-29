@@ -17,6 +17,21 @@ func _run() -> void:
 	await physics_frame
 	await process_frame
 	var failures: Array[String] = []
+	# A syntactically valid but structurally corrupt primary save must not mask
+	# a valid rotating backup. This protects players after interrupted writes.
+	var recovery_path: String = "user://save_recovery_test.json"
+	var recovery_backup_path: String = recovery_path + ".bak"
+	var corrupt_primary: FileAccess = FileAccess.open(recovery_path, FileAccess.WRITE)
+	corrupt_primary.store_string("{\"version\":\"not-a-version\",\"marker\":\"corrupt\"}")
+	corrupt_primary.close()
+	var valid_backup: FileAccess = FileAccess.open(recovery_backup_path, FileAccess.WRITE)
+	valid_backup.store_string("{\"version\":6,\"marker\":\"backup\"}")
+	valid_backup.close()
+	var recovered_data: Dictionary = SaveSystem.load_with_backup(recovery_path)
+	if str(recovered_data.get("marker", "")) != "backup":
+		failures.append("save recovery accepted an invalid primary version instead of restoring the backup")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_backup_path))
 	if game.get_node_or_null("World/ValleyTerrain") == null:
 		failures.append("terrain was not created")
 	if game.get_node_or_null("World/Player") == null:
