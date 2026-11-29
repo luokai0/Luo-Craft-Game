@@ -21,6 +21,12 @@ var trail_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
+var broadleaf_tree_models: Array[PackedScene] = []
+var conifer_tree_models: Array[PackedScene] = []
+var rock_model_scenes: Array[PackedScene] = []
+var bush_model_scene: PackedScene
+var berry_bush_model_scene: PackedScene
+var nature_models_loaded: int = 0
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: SpringArm3D
@@ -129,6 +135,7 @@ func _ready() -> void:
 	moisture_noise.fractal_octaves = 3
 	moisture_noise.seed = WORLD_SEED + 307
 	_create_materials()
+	_load_nature_models()
 	_create_world_environment()
 	_create_terrain()
 	_create_river()
@@ -240,6 +247,45 @@ func _input(event: InputEvent) -> void:
 			_toggle_inventory()
 		elif event.keycode == KEY_F5:
 			_save_game()
+
+
+func _load_nature_models() -> void:
+	var broadleaf_paths: Array[String] = [
+		"res://assets/third_party/quaternius/nature_pack/CommonTree_1.glb",
+		"res://assets/third_party/quaternius/nature_pack/CommonTree_3.glb",
+		"res://assets/third_party/quaternius/nature_pack/BirchTree_1.glb"
+	]
+	var conifer_paths: Array[String] = [
+		"res://assets/third_party/quaternius/nature_pack/PineTree_1.glb",
+		"res://assets/third_party/quaternius/nature_pack/PineTree_3.glb"
+	]
+	for path in broadleaf_paths:
+		var resource: Resource = load(path)
+		if resource is PackedScene:
+			broadleaf_tree_models.append(resource as PackedScene)
+			nature_models_loaded += 1
+	for path in conifer_paths:
+		var resource: Resource = load(path)
+		if resource is PackedScene:
+			conifer_tree_models.append(resource as PackedScene)
+			nature_models_loaded += 1
+	for path in [
+		"res://assets/third_party/quaternius/nature_pack/Rock_1.glb",
+		"res://assets/third_party/quaternius/nature_pack/Rock_4.glb"
+	]:
+		var resource: Resource = load(path)
+		if resource is PackedScene:
+			rock_model_scenes.append(resource as PackedScene)
+			nature_models_loaded += 1
+	var bush_resource: Resource = load("res://assets/third_party/quaternius/nature_pack/Bush_1.glb")
+	if bush_resource is PackedScene:
+		bush_model_scene = bush_resource as PackedScene
+		nature_models_loaded += 1
+	var berry_resource: Resource = load("res://assets/third_party/quaternius/nature_pack/BushBerries_1.glb")
+	if berry_resource is PackedScene:
+		berry_bush_model_scene = berry_resource as PackedScene
+		nature_models_loaded += 1
+
 
 func _create_materials() -> void:
 	grass_material = _material(Color.WHITE, 0.96)
@@ -1036,65 +1082,74 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	collision.shape = shape
 	collision.position.y = 1.8
 	body.add_child(collision)
-	var trunk: MeshInstance3D = MeshInstance3D.new()
-	var trunk_mesh: CylinderMesh = CylinderMesh.new()
-	trunk_mesh.top_radius = 0.19
-	trunk_mesh.bottom_radius = 0.34
-	trunk_mesh.height = 3.0
-	trunk.mesh = trunk_mesh
-	trunk.material_override = trunk_material
-	trunk.position.y = 1.5
-	body.add_child(trunk)
 	# Each tree owns a deterministic visual stream so canopy variation cannot reshuffle world placement.
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
-	var canopy_scale: float = tree_rng.randf_range(0.86, 1.20)
 	var pine_chance: float = 0.58 if x > 0.0 else 0.16
-	if tree_rng.randf() < pine_chance:
-		# Layered conifer silhouette for the colder ridge clusters.
-		for tier in range(3):
-			var crown: MeshInstance3D = MeshInstance3D.new()
-			crown.name = "PineTier_%02d" % tier
-			var cone: CylinderMesh = CylinderMesh.new()
-			cone.top_radius = 0.025
-			cone.bottom_radius = 1.18 - float(tier) * 0.19
-			cone.height = 2.45 - float(tier) * 0.22
-			cone.radial_segments = 8
-			crown.mesh = cone
-			crown.material_override = canopy_materials[tier % canopy_materials.size()]
-			crown.position.y = 2.55 + float(tier) * 0.72
-			crown.scale = Vector3(canopy_scale, canopy_scale, canopy_scale)
-			body.add_child(crown)
-			tree_crowns.append(crown)
+	var use_conifer: bool = tree_rng.randf() < pine_chance
+	var model_list: Array[PackedScene] = conifer_tree_models if use_conifer else broadleaf_tree_models
+	if not model_list.is_empty():
+		var model_scene: PackedScene = model_list[tree_rng.randi_range(0, model_list.size() - 1)]
+		var tree_model: Node3D = model_scene.instantiate() as Node3D
+		tree_model.name = "QuaterniusTreeModel"
+		tree_model.scale = Vector3.ONE * tree_rng.randf_range(1.24, 1.48)
+		body.add_child(tree_model)
+		tree_crowns.append(tree_model)
 	else:
-		# Broadleaf crowns overlap with varied height and scale rather than forming one sphere.
-		for cluster_index in range(5):
-			var crown: MeshInstance3D = MeshInstance3D.new()
-			crown.name = "CanopyCluster_%02d" % cluster_index
-			var crown_mesh: SphereMesh = SphereMesh.new()
-			crown_mesh.radius = tree_rng.randf_range(0.82, 1.12)
-			crown_mesh.height = tree_rng.randf_range(1.55, 2.15)
-			crown_mesh.radial_segments = 8
-			crown_mesh.rings = 5
-			crown.mesh = crown_mesh
-			crown.material_override = canopy_materials[tree_rng.randi_range(0, canopy_materials.size() - 1)]
-			var angle: float = TAU * float(cluster_index) / 5.0
-			crown.position = Vector3(cos(angle) * 0.62, 3.30 + tree_rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
-			crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
-			body.add_child(crown)
-			tree_crowns.append(crown)
-		var crown_top: MeshInstance3D = MeshInstance3D.new()
-		crown_top.name = "CanopyHeart"
-		var top_mesh: SphereMesh = SphereMesh.new()
-		top_mesh.radius = 0.96 * canopy_scale
-		top_mesh.height = 1.9 * canopy_scale
-		top_mesh.radial_segments = 8
-		top_mesh.rings = 5
-		crown_top.mesh = top_mesh
-		crown_top.material_override = canopy_materials[1]
-		crown_top.position = Vector3(0.0, 4.18 * canopy_scale, 0.0)
-		body.add_child(crown_top)
-		tree_crowns.append(crown_top)
+		# Offline fallback: retain the authored procedural silhouette if the optional pack is unavailable.
+		var trunk: MeshInstance3D = MeshInstance3D.new()
+		var trunk_mesh: CylinderMesh = CylinderMesh.new()
+		trunk_mesh.top_radius = 0.19
+		trunk_mesh.bottom_radius = 0.34
+		trunk_mesh.height = 3.0
+		trunk.mesh = trunk_mesh
+		trunk.material_override = trunk_material
+		trunk.position.y = 1.5
+		body.add_child(trunk)
+		var canopy_scale: float = tree_rng.randf_range(0.86, 1.20)
+		if use_conifer:
+			for tier in range(3):
+				var crown: MeshInstance3D = MeshInstance3D.new()
+				crown.name = "PineTier_%02d" % tier
+				var cone: CylinderMesh = CylinderMesh.new()
+				cone.top_radius = 0.025
+				cone.bottom_radius = 1.18 - float(tier) * 0.19
+				cone.height = 2.45 - float(tier) * 0.22
+				cone.radial_segments = 8
+				crown.mesh = cone
+				crown.material_override = canopy_materials[tier % canopy_materials.size()]
+				crown.position.y = 2.55 + float(tier) * 0.72
+				crown.scale = Vector3(canopy_scale, canopy_scale, canopy_scale)
+				body.add_child(crown)
+				tree_crowns.append(crown)
+		else:
+			for cluster_index in range(5):
+				var crown: MeshInstance3D = MeshInstance3D.new()
+				crown.name = "CanopyCluster_%02d" % cluster_index
+				var crown_mesh: SphereMesh = SphereMesh.new()
+				crown_mesh.radius = tree_rng.randf_range(0.82, 1.12)
+				crown_mesh.height = tree_rng.randf_range(1.55, 2.15)
+				crown_mesh.radial_segments = 8
+				crown_mesh.rings = 5
+				crown.mesh = crown_mesh
+				crown.material_override = canopy_materials[tree_rng.randi_range(0, canopy_materials.size() - 1)]
+				var angle: float = TAU * float(cluster_index) / 5.0
+				crown.position = Vector3(cos(angle) * 0.62, 3.30 + tree_rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
+				crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
+				body.add_child(crown)
+				tree_crowns.append(crown)
+			var crown_top: MeshInstance3D = MeshInstance3D.new()
+			crown_top.name = "CanopyHeart"
+			var top_mesh: SphereMesh = SphereMesh.new()
+			top_mesh.radius = 0.96 * canopy_scale
+			top_mesh.height = 1.9 * canopy_scale
+			top_mesh.radial_segments = 8
+			top_mesh.rings = 5
+			crown_top.mesh = top_mesh
+			crown_top.material_override = canopy_materials[1]
+			crown_top.position = Vector3(0.0, 4.18 * canopy_scale, 0.0)
+			body.add_child(crown_top)
+			tree_crowns.append(crown_top)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
@@ -1114,25 +1169,37 @@ func _create_rock(x: float, z: float, world_id: String) -> void:
 	body.add_child(collision)
 	var rock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rock_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 3571
-	for rock_index in range(3):
-		var visual: MeshInstance3D = MeshInstance3D.new()
-		visual.name = "OutcropStone_%02d" % rock_index
-		var rock_mesh: SphereMesh = SphereMesh.new()
-		rock_mesh.radius = 0.78 if rock_index == 0 else rock_rng.randf_range(0.34, 0.52)
-		rock_mesh.height = 1.15 if rock_index == 0 else rock_rng.randf_range(0.58, 0.86)
-		rock_mesh.radial_segments = 7
-		rock_mesh.rings = 4
-		visual.mesh = rock_mesh
-		visual.material_override = rock_material if rock_index != 2 else stone_ring_material
-		if rock_index == 0:
-			visual.position = Vector3(0.0, 0.58, 0.0)
-			visual.scale = Vector3(1.0, 0.72, 1.12)
-		else:
-			var side: float = -1.0 if rock_index == 1 else 1.0
-			visual.position = Vector3(side * rock_rng.randf_range(0.55, 0.82), 0.24, rock_rng.randf_range(-0.42, 0.42))
-			visual.scale = Vector3(0.82, 0.68, 0.90)
-		visual.rotation_degrees = Vector3(rock_rng.randf_range(-12.0, 12.0), rock_rng.randf_range(0.0, 360.0), rock_rng.randf_range(-9.0, 9.0))
-		body.add_child(visual)
+	if not rock_model_scenes.is_empty():
+		for rock_index in range(3):
+			var model_scene: PackedScene = rock_model_scenes[rock_rng.randi_range(0, rock_model_scenes.size() - 1)]
+			var visual: Node3D = model_scene.instantiate() as Node3D
+			visual.name = "QuaterniusOutcrop_%02d" % rock_index
+			var side: float = 0.0 if rock_index == 0 else (-1.0 if rock_index == 1 else 1.0)
+			visual.position = Vector3(side * rock_rng.randf_range(0.55, 0.82), 0.02, rock_rng.randf_range(-0.42, 0.42))
+			var scale_value: float = 1.20 if rock_index == 0 else rock_rng.randf_range(0.72, 0.92)
+			visual.scale = Vector3.ONE * scale_value
+			visual.rotation_degrees = Vector3(rock_rng.randf_range(-12.0, 12.0), rock_rng.randf_range(0.0, 360.0), rock_rng.randf_range(-9.0, 9.0))
+			body.add_child(visual)
+	else:
+		for rock_index in range(3):
+			var visual: MeshInstance3D = MeshInstance3D.new()
+			visual.name = "OutcropStone_%02d" % rock_index
+			var rock_mesh: SphereMesh = SphereMesh.new()
+			rock_mesh.radius = 0.78 if rock_index == 0 else rock_rng.randf_range(0.34, 0.52)
+			rock_mesh.height = 1.15 if rock_index == 0 else rock_rng.randf_range(0.58, 0.86)
+			rock_mesh.radial_segments = 7
+			rock_mesh.rings = 4
+			visual.mesh = rock_mesh
+			visual.material_override = rock_material if rock_index != 2 else stone_ring_material
+			if rock_index == 0:
+				visual.position = Vector3(0.0, 0.58, 0.0)
+				visual.scale = Vector3(1.0, 0.72, 1.12)
+			else:
+				var side: float = -1.0 if rock_index == 1 else 1.0
+				visual.position = Vector3(side * rock_rng.randf_range(0.55, 0.82), 0.24, rock_rng.randf_range(-0.42, 0.42))
+				visual.scale = Vector3(0.82, 0.68, 0.90)
+			visual.rotation_degrees = Vector3(rock_rng.randf_range(-12.0, 12.0), rock_rng.randf_range(0.0, 360.0), rock_rng.randf_range(-9.0, 9.0))
+			body.add_child(visual)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
@@ -1150,27 +1217,36 @@ func _create_plant(x: float, z: float, world_id: String, resource_type: String) 
 	collision.shape = shape
 	collision.position.y = 0.35
 	body.add_child(collision)
-	for i in range(3):
-		var leaf: MeshInstance3D = MeshInstance3D.new()
-		var leaf_mesh: SphereMesh = SphereMesh.new()
-		leaf_mesh.radius = 0.24
-		leaf_mesh.height = 0.68
-		leaf.mesh = leaf_mesh
-		leaf.material_override = plant_material
-		leaf.position = Vector3(float(i - 1) * 0.18, 0.32 + float(i % 2) * 0.12, 0.0)
-		leaf.scale = Vector3(0.55, 1.0, 0.65)
-		body.add_child(leaf)
-	if resource_type == "berries":
-		for i in range(4):
-			var berry: MeshInstance3D = MeshInstance3D.new()
-			var berry_mesh: SphereMesh = SphereMesh.new()
-			berry_mesh.radius = 0.105
-			berry_mesh.height = 0.19
-			berry.mesh = berry_mesh
-			berry.material_override = berry_material
-			var berry_angle: float = TAU * float(i) / 4.0
-			berry.position = Vector3(cos(berry_angle) * 0.19, 0.48 + float(i % 2) * 0.10, sin(berry_angle) * 0.19)
-			body.add_child(berry)
+	var selected_bush: PackedScene = berry_bush_model_scene if resource_type == "berries" else bush_model_scene
+	if selected_bush != null:
+		var bush_model: Node3D = selected_bush.instantiate() as Node3D
+		bush_model.name = "QuaterniusBushModel"
+		bush_model.scale = Vector3.ONE * 1.12
+		body.add_child(bush_model)
+		shape.radius = 0.58
+		collision.position.y = 0.52
+	else:
+		for i in range(3):
+			var leaf: MeshInstance3D = MeshInstance3D.new()
+			var leaf_mesh: SphereMesh = SphereMesh.new()
+			leaf_mesh.radius = 0.24
+			leaf_mesh.height = 0.68
+			leaf.mesh = leaf_mesh
+			leaf.material_override = plant_material
+			leaf.position = Vector3(float(i - 1) * 0.18, 0.32 + float(i % 2) * 0.12, 0.0)
+			leaf.scale = Vector3(0.55, 1.0, 0.65)
+			body.add_child(leaf)
+		if resource_type == "berries":
+			for i in range(4):
+				var berry: MeshInstance3D = MeshInstance3D.new()
+				var berry_mesh: SphereMesh = SphereMesh.new()
+				berry_mesh.radius = 0.105
+				berry_mesh.height = 0.19
+				berry.mesh = berry_mesh
+				berry.material_override = berry_material
+				var berry_angle: float = TAU * float(i) / 4.0
+				berry.position = Vector3(cos(berry_angle) * 0.19, 0.48 + float(i % 2) * 0.10, sin(berry_angle) * 0.19)
+				body.add_child(berry)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 

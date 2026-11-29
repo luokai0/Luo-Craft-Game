@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch pinned CC0 nature models
+        run: bash game/scripts/fetch_nature_assets.sh
       - name: Install Godot
         shell: bash
         run: |
@@ -51,6 +53,8 @@ jobs:
       ANDROID_SDK_ROOT: /home/runner/android-sdk
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch pinned CC0 nature models
+        run: bash game/scripts/fetch_nature_assets.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

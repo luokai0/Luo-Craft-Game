@@ -77,6 +77,12 @@ func _run() -> void:
 		failures.append("riverbank detail layer is missing")
 	if game.get_node_or_null("World/MosslightFalls/WaterCurtain") == null:
 		failures.append("river waterfall curtain is missing")
+	if int(game.get("nature_models_loaded")) < 9:
+		failures.append("pinned CC0 nature models were not loaded")
+	if game.get_node_or_null("World/tree_001/QuaterniusTreeModel") == null:
+		failures.append("tree did not use its authored nature model")
+	if game.get_node_or_null("World/plant_095/QuaterniusBushModel") == null:
+		failures.append("gatherable bush did not use its authored nature model")
 	var falls_center: float = float(game.call("_river_center", 42.0))
 	var falls_top: float = float(game.call("_height_at", falls_center, 40.0))
 	var falls_bottom: float = float(game.call("_height_at", falls_center, 44.0))

@@ -1,0 +1,8 @@
+# Godot generated files
+.godot/
+game/.godot/
+*.translation
+
+# Downloaded, hash-pinned CC0 runtime art assets
+game/assets/third_party/quaternius/nature_pack/*.glb
+game/assets/third_party/quaternius/nature_pack/*.import
