@@ -21,14 +21,13 @@ func _run() -> void:
 	# a valid rotating backup. This protects players after interrupted writes.
 	var recovery_path: String = "user://save_recovery_test.json"
 	var recovery_backup_path: String = recovery_path + ".bak"
+	SaveSystem.save_atomic(recovery_path, {"version": 6, "marker": "older-good-save"})
+	SaveSystem.save_atomic(recovery_path, {"version": 6, "marker": "newer-good-save"})
 	var corrupt_primary: FileAccess = FileAccess.open(recovery_path, FileAccess.WRITE)
 	corrupt_primary.store_string("{\"version\":\"not-a-version\",\"marker\":\"corrupt\"}")
 	corrupt_primary.close()
-	var valid_backup: FileAccess = FileAccess.open(recovery_backup_path, FileAccess.WRITE)
-	valid_backup.store_string("{\"version\":6,\"marker\":\"backup\"}")
-	valid_backup.close()
 	var recovered_data: Dictionary = SaveSystem.load_with_backup(recovery_path)
-	if str(recovered_data.get("marker", "")) != "backup":
+	if str(recovered_data.get("marker", "")) != "older-good-save":
 		failures.append("save recovery accepted an invalid primary version instead of restoring the backup")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(recovery_backup_path))
