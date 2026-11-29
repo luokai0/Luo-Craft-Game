@@ -82,3 +82,15 @@ These are additive improvements, not a redesign. Build them only after the core 
 - **World readability:** subtle compass bearings, landmark silhouettes, trail markers and clearer water/shore transitions without adding intrusive HUD clutter.
 
 Each addition needs one small vertical slice, a testable acceptance criterion, and a performance check on the Android target.
+## Physical-device acceptance pass
+
+Run this on the user's Poco X3 NFC (Android 12 / Adreno 618) after the release APK is available. Record pass/fail and any screen recording or logcat evidence.
+
+1. Clean install and first launch in landscape; confirm the player appears on the terrain and does not sink or fall.
+2. Hold the movement joystick while dragging the camera; then tap every HUD action button and confirm none rotates the camera or leaves movement stuck.
+3. Open/close inventory during movement; confirm the player stops and stays stopped.
+4. Walk from both riverbanks and drink from the meandering river at more than one Z position.
+5. Walk across the timber bridge from both approaches without jumping; check the ramp transitions and side rails.
+6. Gather wood, stone and berries; craft tools; build a shelter, workbench and campfire; confirm costs and collision.
+7. Put the app in the background, resume it, then force-close and relaunch; verify the latest inventory, position, structures and world day restore.
+8. Play for at least 10 minutes; watch frame pacing, touch latency, heat, battery use, memory pressure and any crashes.
