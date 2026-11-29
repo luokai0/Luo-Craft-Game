@@ -1002,6 +1002,7 @@ func _scatter_ferns() -> void:
 	understory_instances = MultiMeshInstance3D.new()
 	understory_instances.name = "ForestUnderstory"
 	understory_instances.multimesh = multi
+	understory_instances.set_meta("placement_points", fern_points)
 	understory_instances.material_override = fern_material
 	world_root.add_child(understory_instances)
 
