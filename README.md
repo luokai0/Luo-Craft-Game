@@ -27,6 +27,10 @@ Current playable slice: **Mosslight Valley**
 - Android 15 x86_64 emulator launch test in CI before every APK release.
 - Custom vector-coded launcher icon: legacy, adaptive foreground/background and Android 13+ themed monochrome variants.
 
+## World development
+
+The complete Mosslight Valley upgrade is governed by the [World Masterplan](docs/MOSSLIGHT_WORLD_MASTERPLAN.md). It defines the full environment scope, preserved geography, implementation dependencies, Android budgets and release gates.
+
 ## Build locally
 
 1. Install Godot **4.7.2** and matching export templates.

@@ -5,18 +5,21 @@ const WORLD_GENERATION_VERSION: int = 4
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
+const TerrainSampler = preload("res://scripts/world/terrain_sampler.gd")
 const CRAFTING_RECIPES: Dictionary = {
 	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
 	"stone_pickaxe": preload("res://data/recipes/stone_pickaxe.tres"),
 	"torch": preload("res://data/recipes/torch.tres")
 }
 const WORLD_RADIUS: float = 92.0
+const TERRAIN_SEGMENTS: int = 256
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_noise: FastNoiseLite = FastNoiseLite.new()
 var detail_noise: FastNoiseLite = FastNoiseLite.new()
 var ridge_noise: FastNoiseLite = FastNoiseLite.new()
 var moisture_noise: FastNoiseLite = FastNoiseLite.new()
+var terrain_sampler: RefCounted
 var trail_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
 var ridge_rock_points: Array[Vector2] = []
@@ -104,7 +107,7 @@ var berry_material: StandardMaterial3D
 var deer_material: StandardMaterial3D
 var deer_light_material: StandardMaterial3D
 var deer_dark_material: StandardMaterial3D
-var water_material: StandardMaterial3D
+var water_material: Material
 var trail_material: StandardMaterial3D
 var shore_material: StandardMaterial3D
 var fern_material: StandardMaterial3D
@@ -139,6 +142,8 @@ func _ready() -> void:
 	moisture_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	moisture_noise.fractal_octaves = 3
 	moisture_noise.seed = WORLD_SEED + 307
+	terrain_sampler = TerrainSampler.new()
+	terrain_sampler.configure(WORLD_RADIUS, terrain_noise, detail_noise, ridge_noise, moisture_noise)
 	_create_materials()
 	_load_nature_models()
 	_create_world_environment()
@@ -382,8 +387,12 @@ func _create_materials() -> void:
 	deer_material = _material(Color(0.40, 0.25, 0.15), 0.82)
 	deer_light_material = _material(Color(0.66, 0.48, 0.29), 0.78)
 	deer_dark_material = _material(Color(0.17, 0.12, 0.09), 0.9)
-	water_material = _material(Color(0.12, 0.39, 0.48, 0.78), 0.25)
-	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var flowing_water: ShaderMaterial = ShaderMaterial.new()
+	flowing_water.shader = load("res://shaders/river_water.gdshader") as Shader
+	flowing_water.set_shader_parameter("deep_color", Color(0.035, 0.22, 0.31, 0.86))
+	flowing_water.set_shader_parameter("shallow_color", Color(0.16, 0.48, 0.52, 0.72))
+	flowing_water.set_shader_parameter("flow_speed", 0.035)
+	water_material = flowing_water
 	trail_material = _material(Color(0.25, 0.22, 0.16), 0.98)
 	shore_material = _material(Color.WHITE, 0.94)
 	shore_material.vertex_color_use_as_albedo = true
@@ -449,34 +458,20 @@ func _create_world_environment() -> void:
 	add_child(sun)
 
 func _river_center(z: float) -> float:
-	return 20.0 + sin(z * 0.028) * 3.1 + sin(z * 0.071) * 0.85
+	return terrain_sampler.river_center(z)
 
 
 func _smooth_range(edge_a: float, edge_b: float, value: float) -> float:
-	var t: float = clampf((value - edge_a) / maxf(0.001, edge_b - edge_a), 0.0, 1.0)
-	return t * t * (3.0 - 2.0 * t)
+	return terrain_sampler.smooth_range(edge_a, edge_b, value)
 
 
 func _height_at(x: float, z: float) -> float:
-	# Broad valley basin, independent ridge field and a small high-frequency detail layer.
-	var distance_from_basin: float = Vector2(x - 8.0, z).length()
-	var basin: float = -1.35 * (1.0 - clampf(distance_from_basin / 84.0, 0.0, 1.0))
-	var broad: float = terrain_noise.get_noise_2d(x, z) * 3.25
-	var detail: float = detail_noise.get_noise_2d(x, z) * 0.34
-	var ridge_signal: float = 1.0 - absf(ridge_noise.get_noise_2d(x, z))
-	var ridge_mask: float = _smooth_range(34.0, 88.0, distance_from_basin)
-	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
-	# Carve a shallow channel into the heightfield so the water belongs to the landform.
-	var river_distance: float = absf(x - _river_center(z))
-	var channel: float = -0.92 * (1.0 - _smooth_range(3.4, 8.2, river_distance))
-	var waterfall_zone: float = 1.0 - _smooth_range(4.0, 12.0, river_distance)
-	var waterfall_drop: float = -1.9 * _smooth_range(39.0, 44.0, z) * waterfall_zone
-	return basin + broad + detail + ridges + channel + waterfall_drop
+	return terrain_sampler.height_at(x, z)
 
 func _create_terrain() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments: int = 104
+	var segments: int = TERRAIN_SEGMENTS
 	var extent: float = WORLD_RADIUS
 	var step: float = extent * 2.0 / float(segments)
 	var row_width: int = segments + 1
@@ -537,16 +532,7 @@ func _create_terrain() -> void:
 	world_root.add_child(terrain_body)
 
 func _terrain_color(x: float, z: float, elevation: float) -> Color:
-	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
-	var moisture: float = moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5
-	var meadow: Color = Color(0.13, 0.23, 0.15).lerp(Color(0.30, 0.40, 0.23), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
-	var damp_moss: Color = Color(0.10, 0.22, 0.17)
-	var ground: Color = meadow.lerp(damp_moss, moisture * 0.34)
-	var river_distance: float = absf(x - _river_center(z))
-	var bank_blend: float = (1.0 - _smooth_range(3.8, 8.5, river_distance)) * 0.42
-	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)
-	var stone_blend: float = clampf((elevation - 2.5) / 5.0, 0.0, 0.78)
-	return ground.lerp(Color(0.39, 0.40, 0.38), stone_blend)
+	return terrain_sampler.terrain_color(x, z, elevation)
 
 func _create_river() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
@@ -560,7 +546,13 @@ func _create_river() -> void:
 		var half_width: float = 3.35 + sin(z * 0.031) * 0.32
 		var left_x: float = center_x - half_width
 		var right_x: float = center_x + half_width
+		var left_depth_mask: float = 1.0
+		var right_depth_mask: float = 1.0
+		surface.set_color(Color(left_depth_mask, 1.0, 1.0, 1.0))
+		surface.set_uv(Vector2(float(row) * 0.08, 0.0))
 		surface.add_vertex(Vector3(left_x, _height_at(left_x, z) + 0.62, z))
+		surface.set_color(Color(right_depth_mask, 1.0, 1.0, 1.0))
+		surface.set_uv(Vector2(float(row) * 0.08, 1.0))
 		surface.add_vertex(Vector3(right_x, _height_at(right_x, z) + 0.62, z))
 	# Match the upward-facing winding used by the corrected valley heightfield.
 	for row in range(segments):

@@ -607,3 +607,18 @@ Mosslight Valley is considered upgraded only when the world behaves as one coher
 - the complete world is visually reviewed and profiled on Android.
 
 **No isolated subsystem is called finished if its neighboring systems have not been rechecked.**
+
+
+## 11. First integrated implementation decisions
+
+The first coordinated implementation pass adopts these measured, low-risk decisions:
+
+- Raise the shared terrain render/collision grid from 105 × 105 to 257 × 257 samples. Across the 184-unit width this is approximately 0.719 units per sample. This improves slope and shoreline representation without introducing chunk seams or hundreds of terrain nodes.
+- Extract the authoritative terrain and biome sampling math into a dedicated `TerrainSampler` resource. All existing placement and geometry functions continue to call the same game-level wrappers, so callers retain a stable interface.
+- Add slope-derived exposed-rock and moisture-derived moss color masks. Do not add a second terrain material pass or costly screen-space effect.
+- Add a Compatibility-safe, time-scrolling water shader with no screen-space refraction. It uses existing river UVs and a restrained dual-wave albedo response.
+- Keep the existing river width, path anchors, bridge location, landmarks and resource IDs unchanged in this first implementation. The next integrated pass may add curve interpolation and outcrop composition after the new baseline is reviewed.
+- Keep a single terrain mesh for the first resolution increase. Chunking/LOD remains conditional on a measured need; the current world is only 184 units across and 66k terrain samples are a manageable starting point.
+- Add regression checks for the 257 × 257 terrain, sampler consistency, slope mask bounds and river shader assignment. Existing collision parity and traversal tests remain mandatory.
+
+These are implementation choices, not claims of physical-device performance. The reference phone must be profiled before any density or effect budget is increased.

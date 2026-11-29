@@ -39,6 +39,22 @@ func _run() -> void:
 		failures.append("Compatibility fallback must keep directional shadows disabled")
 	elif active_renderer == "mobile" and not world_sun.shadow_enabled:
 		failures.append("Vulkan Mobile renderer should enable the optimized single-sun shadow pass")
+	var sampler: RefCounted = game.get("terrain_sampler") as RefCounted
+	if sampler == null:
+		failures.append("authoritative TerrainSampler was not initialized")
+	else:
+		var sample_points: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(48.0, -49.0), Vector2(-43.0, 34.0), Vector2(78.0, 72.0)]
+		for sample_point in sample_points:
+			var sampler_height: float = float(sampler.call("height_at", sample_point.x, sample_point.y))
+			var game_height: float = float(game.call("_height_at", sample_point.x, sample_point.y))
+			if absf(sampler_height - game_height) > 0.00001:
+				failures.append("terrain sampler and world height wrapper disagree")
+			var sample_normal: Vector3 = sampler.call("surface_normal", sample_point.x, sample_point.y)
+			if sample_normal.y <= 0.0 or absf(sample_normal.length() - 1.0) > 0.001:
+				failures.append("terrain sampler returned an invalid surface normal")
+			var sample_color: Color = sampler.call("terrain_color", sample_point.x, sample_point.y, sampler_height)
+			if sample_color.r < 0.0 or sample_color.g < 0.0 or sample_color.b < 0.0 or sample_color.r > 1.0 or sample_color.g > 1.0 or sample_color.b > 1.0:
+				failures.append("terrain biome color mask escaped normalized color bounds")
 	if game.get_node_or_null("World/ValleyTerrain") == null:
 		failures.append("terrain was not created")
 	if game.get_node_or_null("World/Player") == null:
@@ -61,8 +77,10 @@ func _run() -> void:
 		var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
 		var terrain_normals: PackedVector3Array = terrain_arrays[Mesh.ARRAY_NORMAL]
 		var terrain_indices: PackedInt32Array = terrain_arrays[Mesh.ARRAY_INDEX]
-		var expected_grid_vertices: int = 105 * 105
-		var expected_triangle_indices: int = 104 * 104 * 6
+		var terrain_segments: int = int(game.get("TERRAIN_SEGMENTS"))
+		var terrain_width: int = terrain_segments + 1
+		var expected_grid_vertices: int = terrain_width * terrain_width
+		var expected_triangle_indices: int = terrain_segments * terrain_segments * 6
 		if terrain_vertices.size() != expected_grid_vertices:
 			failures.append("terrain grid vertices are not shared across neighboring cells")
 		if terrain_indices.size() != expected_triangle_indices:
@@ -82,8 +100,8 @@ func _run() -> void:
 		if terrain_collision != null and terrain_collision.shape is HeightMapShape3D:
 			var terrain_heightmap: HeightMapShape3D = terrain_collision.shape as HeightMapShape3D
 			var collider_heights: PackedFloat32Array = terrain_heightmap.map_data
-			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / 104.0
-			if terrain_heightmap.map_width != 105 or terrain_heightmap.map_depth != 105:
+			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / float(terrain_segments)
+			if terrain_heightmap.map_width != terrain_width or terrain_heightmap.map_depth != terrain_width:
 				failures.append("terrain collision heightmap dimensions do not match the rendered grid")
 			if collider_heights.size() != terrain_vertices.size():
 				failures.append("terrain collision sample count does not match rendered height samples")
@@ -213,6 +231,12 @@ func _run() -> void:
 	var wildflowers: MultiMeshInstance3D = game.get_node("World/WildflowerDrifts") as MultiMeshInstance3D
 	if wildflowers == null or wildflowers.multimesh.instance_count < 150:
 		failures.append("wildflower ground-cover family is missing")
+	if not (game.get("water_material") is ShaderMaterial):
+		failures.append("river water is missing its Compatibility-safe animated shader")
+	else:
+		var river_shader_material: ShaderMaterial = game.get("water_material") as ShaderMaterial
+		if river_shader_material.shader == null:
+			failures.append("river water shader resource failed to load")
 	var river_visual: MeshInstance3D = game.get_node_or_null("World/MosslightRiver") as MeshInstance3D
 	if river_visual == null or not (river_visual.mesh is ArrayMesh):
 		failures.append("river mesh is missing or has no ArrayMesh")
