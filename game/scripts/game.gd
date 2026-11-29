@@ -465,12 +465,12 @@ func _river_bank_distance_at(z: float, side: float) -> float:
 	var center_x: float = _river_center(z)
 	var water_level: float = _height_at(center_x, z) + 0.52
 	var low: float = 0.0
-	var high: float = 12.0
+	var high: float = 32.0
 	var found_crossing: bool = false
 	# Find the first shoreline crossing before refining it. Small procedural
 	# noise can make the bank profile locally non-monotonic.
 	var previous_distance: float = 0.0
-	for scan_step in range(1, 49):
+	for scan_step in range(1, 129):
 		var candidate_distance: float = float(scan_step) * 0.25
 		if _height_at(center_x + side * candidate_distance, z) >= water_level:
 			low = previous_distance
