@@ -521,27 +521,27 @@ func _run() -> void:
 				failures.append("forest pocket population is unbalanced: %d trees" % cluster_count)
 		if total_cluster_trees != 60:
 			failures.append("forest pocket populations do not sum to 60 trees")
-		var resource_map: Dictionary = game.get("resource_nodes") as Dictionary
+		var forest_resource_map: Dictionary = game.get("resource_nodes") as Dictionary
 		var western_broadleaf_counts: Array[int] = [0, 0, 0]
 		var eastern_conifer_counts: Array[int] = [0, 0, 0]
 		for tree_index in range(60):
 			var tree_id: String = "tree_%03d" % (tree_index + 1)
-			var tree_node: Node = resource_map.get(tree_id) as Node
+			var tree_node: Node = forest_resource_map.get(tree_id) as Node
 			if tree_node == null:
 				failures.append("stable forest resource ID is missing: %s" % tree_id)
 				continue
-			var cluster_index: int = int(tree_node.get_meta("forest_cluster_index", -1))
+			var tree_cluster_index: int = int(tree_node.get_meta("forest_cluster_index", -1))
 			var species: String = str(tree_node.get_meta("tree_species", ""))
-			if cluster_index < 0 or cluster_index >= 6:
+			if tree_cluster_index < 0 or tree_cluster_index >= 6:
 				failures.append("tree was not assigned to a forest pocket")
-			elif cluster_index < 3 and species == "broadleaf":
-				western_broadleaf_counts[cluster_index] += 1
-			elif cluster_index >= 3 and species == "conifer":
-				eastern_conifer_counts[cluster_index - 3] += 1
-		for cluster_index in range(3):
-			if western_broadleaf_counts[cluster_index] < 6:
+			elif tree_cluster_index < 3 and species == "broadleaf":
+				western_broadleaf_counts[tree_cluster_index] += 1
+			elif tree_cluster_index >= 3 and species == "conifer":
+				eastern_conifer_counts[tree_cluster_index - 3] += 1
+		for pocket_index in range(3):
+			if western_broadleaf_counts[pocket_index] < 6:
 				failures.append("western forest pocket lost its broadleaf identity")
-			if eastern_conifer_counts[cluster_index] < 4:
+			if eastern_conifer_counts[pocket_index] < 4:
 				failures.append("eastern forest pocket lost its conifer identity")
 	var forest_spacing_is_valid: bool = true
 	for i in range(tree_points.size()):
