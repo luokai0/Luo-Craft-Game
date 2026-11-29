@@ -474,7 +474,7 @@ func _river_bank_distance_at(z: float, side: float) -> float:
 		var candidate_distance: float = float(scan_step) * 0.25
 		if _height_at(center_x + side * candidate_distance, z) >= water_level:
 			low = previous_distance
-		high = candidate_distance
+			high = candidate_distance
 			found_crossing = true
 			break
 		previous_distance = candidate_distance
