@@ -633,3 +633,13 @@ These are implementation choices, not claims of physical-device performance. The
 - The river uses three vertices per row (left shoreline, center channel, right shoreline). Each row shares one water level, while the left and right shoreline distances are independently found by binary search against the same terrain sampler, because procedural terrain is not perfectly symmetric. The waterline must meet terrain within 0.06 units on both sides.
 - Blend the broad terrain base toward the river centerline across the valley floor so independent noise cannot leave one bank below the waterline. Retain a 0.92-unit channel cut with a 2.2–4.8-unit bank transition and a 0.52-unit water depth. The 0.52-unit water depth is explicit and is reused by the waterfall surface.
 - Regression tests must prove the trail crosses perpendicular to the river, the bridge deck meets both banks, and every river row meets the terrain at both edges.
+
+
+### 11.2 Forest and shoreline placement decisions
+
+- Ferns, moss mats and fallen logs are now generated only from valid forest-floor samples. Invalid samples are retried rather than snapped to a cluster center, which previously created visible clumps and could intrude into the trail or landmark clearings.
+- Forest-floor placement uses the shared terrain slope and moisture queries. The starter clearing, trail, river corridor, shrine clearing and stone-circle clearing are explicit exclusion zones.
+- Resource plants, reeds and pebbles are placed relative to the independently solved left/right river banks instead of fixed X offsets from the river centerline.
+- Decorative ground grass, wildflowers and deer use dedicated deterministic random streams so adding or adjusting decorative detail does not reshuffle harvestable resource positions.
+- The shrine and stone circle receive smooth, level foundation pads in the shared terrain function; the pads blend back into the surrounding land rather than adding floating flat platforms.
+- Resource IDs and the authored tree/rock/plant counts remain unchanged. The pass does not add harvestables or move the authored landmarks.

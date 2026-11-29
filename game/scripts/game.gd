@@ -612,6 +612,8 @@ func _create_river() -> void:
 	world_root.add_child(river)
 
 func _scatter_ground_details() -> void:
+	var detail_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	detail_rng.seed = WORLD_SEED + 421
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	var blade: CylinderMesh = CylinderMesh.new()
@@ -622,8 +624,8 @@ func _scatter_ground_details() -> void:
 	multi.mesh = blade
 	multi.instance_count = 420
 	for i in range(multi.instance_count):
-		var point: Vector2 = _random_world_point(7.0, 78.0)
-		var scale_x: float = rng.randf_range(0.65, 1.35)
+		var point: Vector2 = _random_world_point(7.0, 78.0, detail_rng)
+		var scale_x: float = detail_rng.randf_range(0.65, 1.35)
 		var scale_y: float = rng.randf_range(0.65, 1.45)
 		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, scale_y, scale_x))
 		var transform: Transform3D = Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.28 * scale_y, point.y))
@@ -636,6 +638,8 @@ func _scatter_ground_details() -> void:
 
 
 func _scatter_wildflowers() -> void:
+	var flower_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	flower_rng.seed = WORLD_SEED + 631
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -647,12 +651,12 @@ func _scatter_wildflowers() -> void:
 	multi.mesh = bloom
 	multi.instance_count = 180
 	for i in range(multi.instance_count):
-		var point: Vector2 = _random_world_point(9.0, 76.0)
-		var scale_value: float = rng.randf_range(0.65, 1.25)
+		var point: Vector2 = _random_world_point(9.0, 76.0, flower_rng)
+		var scale_value: float = flower_rng.randf_range(0.65, 1.25)
 		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale_value, scale_value, scale_value))
 		multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.22 * scale_value, point.y)))
 		var palette: Array[Color] = [Color(0.91, 0.78, 0.48), Color(0.78, 0.73, 0.88), Color(0.91, 0.88, 0.72), Color(0.76, 0.42, 0.38)]
-		multi.set_instance_color(i, palette[rng.randi_range(0, palette.size() - 1)])
+		multi.set_instance_color(i, palette[flower_rng.randi_range(0, palette.size() - 1)])
 	var bloom_material: StandardMaterial3D = _material(Color.WHITE, 0.72)
 	bloom_material.vertex_color_use_as_albedo = true
 	wildflower_instances = MultiMeshInstance3D.new()
@@ -919,6 +923,20 @@ func _create_wayfinder_shrine(location: Vector2) -> void:
 
 
 func _create_riverbank_details() -> void:
+	var pebble_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	pebble_rng.seed = WORLD_SEED + 1973
+	var pebble_points: Array[Vector2] = []
+	for i in range(112):
+		for attempt in range(18):
+			var z: float = pebble_rng.randf_range(-84.0, 84.0)
+			var side: float = -1.0 if i % 2 == 0 else 1.0
+			var bank_distance: float = _river_bank_distance_at(z, side)
+			var x: float = _river_center(z) + side * (bank_distance + pebble_rng.randf_range(0.18, 1.8))
+			var point: Vector2 = Vector2(x, z)
+			if _distance_to_trail(point) < 2.8 or terrain_sampler.slope_at(x, z) > 0.68:
+				continue
+			pebble_points.append(point)
+			break
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -928,16 +946,14 @@ func _create_riverbank_details() -> void:
 	pebble.radial_segments = 6
 	pebble.rings = 3
 	multi.mesh = pebble
-	multi.instance_count = 112
-	for i in range(multi.instance_count):
-		var z: float = rng.randf_range(-84.0, 84.0)
-		var side: float = -1.0 if i % 2 == 0 else 1.0
-		var x: float = _river_center(z) + side * rng.randf_range(3.7, 5.7)
-		var scale_value: float = rng.randf_range(0.45, 1.45)
-		var rotation: float = rng.randf_range(0.0, TAU)
+	multi.instance_count = pebble_points.size()
+	for i in range(pebble_points.size()):
+		var point: Vector2 = pebble_points[i]
+		var scale_value: float = pebble_rng.randf_range(0.45, 1.45)
+		var rotation: float = pebble_rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, rotation).scaled(Vector3(scale_value * 1.4, scale_value * 0.55, scale_value))
-		multi.set_instance_transform(i, Transform3D(basis, Vector3(x, _height_at(x, z) + 0.10, z)))
-		var tint: float = rng.randf_range(0.78, 1.08)
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.10, point.y)))
+		var tint: float = pebble_rng.randf_range(0.78, 1.08)
 		multi.set_instance_color(i, Color(0.38 * tint, 0.42 * tint, 0.41 * tint))
 	var stones: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	stones.name = "RiverbankPebbles"
@@ -945,11 +961,24 @@ func _create_riverbank_details() -> void:
 	stones.material_override = shore_material
 	world_root.add_child(stones)
 
-
 func _scatter_ferns() -> void:
-	# A small, instanced understory layer gives forest pockets depth without hundreds of nodes.
 	var fern_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	fern_rng.seed = WORLD_SEED + 887
+	var centers: Array[Vector2] = [
+		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
+		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
+	]
+	var fern_points: Array[Vector2] = []
+	for i in range(320):
+		for attempt in range(24):
+			var center: Vector2 = centers[fern_rng.randi_range(0, centers.size() - 1)]
+			var angle: float = fern_rng.randf_range(0.0, TAU)
+			var radius: float = fern_rng.randf_range(3.0, 18.0)
+			var candidate: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+			if not _is_forest_detail_point_valid(candidate, 4.0, 0.48):
+				continue
+			fern_points.append(candidate)
+			break
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -959,18 +988,9 @@ func _scatter_ferns() -> void:
 	frond.height = 0.82
 	frond.radial_segments = 5
 	multi.mesh = frond
-	multi.instance_count = 320
-	var centers: Array[Vector2] = [
-		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
-		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
-	]
-	for i in range(multi.instance_count):
-		var center: Vector2 = centers[fern_rng.randi_range(0, centers.size() - 1)]
-		var angle: float = fern_rng.randf_range(0.0, TAU)
-		var radius: float = fern_rng.randf_range(3.0, 18.0)
-		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
-		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
-			point = center
+	multi.instance_count = fern_points.size()
+	for i in range(fern_points.size()):
+		var point: Vector2 = fern_points[i]
 		var facing: float = fern_rng.randf_range(0.0, TAU)
 		var lean: float = fern_rng.randf_range(0.20, 0.62)
 		var scale_value: float = fern_rng.randf_range(0.65, 1.35)
@@ -994,6 +1014,19 @@ func _scatter_forest_floor_details() -> void:
 		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
 		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
 	]
+	var moss_points: Array[Vector2] = []
+	for i in range(150):
+		for attempt in range(24):
+			var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
+			var angle: float = detail_rng.randf_range(0.0, TAU)
+			var radius: float = detail_rng.randf_range(4.0, 17.0)
+			var candidate: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+			if not _is_forest_detail_point_valid(candidate, 4.0, 0.38):
+				continue
+			if terrain_sampler.moisture_at(candidate.x, candidate.y) < 0.36:
+				continue
+			moss_points.append(candidate)
+			break
 	var moss_multi: MultiMesh = MultiMesh.new()
 	moss_multi.transform_format = MultiMesh.TRANSFORM_3D
 	moss_multi.use_colors = true
@@ -1003,14 +1036,9 @@ func _scatter_forest_floor_details() -> void:
 	moss_mesh.radial_segments = 7
 	moss_mesh.rings = 3
 	moss_multi.mesh = moss_mesh
-	moss_multi.instance_count = 150
-	for i in range(moss_multi.instance_count):
-		var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
-		var angle: float = detail_rng.randf_range(0.0, TAU)
-		var radius: float = detail_rng.randf_range(4.0, 17.0)
-		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
-		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
-			point = center
+	moss_multi.instance_count = moss_points.size()
+	for i in range(moss_points.size()):
+		var point: Vector2 = moss_points[i]
 		var scale_x: float = detail_rng.randf_range(0.7, 1.8)
 		var scale_z: float = detail_rng.randf_range(0.7, 1.6)
 		var transform: Transform3D = Transform3D(Basis(Vector3.UP, detail_rng.randf_range(0.0, TAU)).scaled(Vector3(scale_x, 0.16, scale_z)), Vector3(point.x, _height_at(point.x, point.y) + 0.025, point.y))
@@ -1023,6 +1051,16 @@ func _scatter_forest_floor_details() -> void:
 	forest_floor_instances.material_override = moss_patch_material
 	world_root.add_child(forest_floor_instances)
 
+	var log_points: Array[Vector2] = []
+	for i in range(16):
+		for attempt in range(30):
+			var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
+			var angle: float = detail_rng.randf_range(0.0, TAU)
+			var candidate: Vector2 = center + Vector2(cos(angle), sin(angle)) * detail_rng.randf_range(5.0, 15.0)
+			if not _is_forest_detail_point_valid(candidate, 4.0, 0.44):
+				continue
+			log_points.append(candidate)
+			break
 	var log_multi: MultiMesh = MultiMesh.new()
 	log_multi.transform_format = MultiMesh.TRANSFORM_3D
 	log_multi.use_colors = true
@@ -1032,11 +1070,9 @@ func _scatter_forest_floor_details() -> void:
 	log_mesh.height = 2.8
 	log_mesh.radial_segments = 6
 	log_multi.mesh = log_mesh
-	log_multi.instance_count = 16
-	for i in range(log_multi.instance_count):
-		var center: Vector2 = centers[detail_rng.randi_range(0, centers.size() - 1)]
-		var angle: float = detail_rng.randf_range(0.0, TAU)
-		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * detail_rng.randf_range(5.0, 15.0)
+	log_multi.instance_count = log_points.size()
+	for i in range(log_points.size()):
+		var point: Vector2 = log_points[i]
 		var rotation: float = detail_rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, rotation) * Basis(Vector3.RIGHT, PI * 0.5)
 		basis = basis.scaled(Vector3(1.0, detail_rng.randf_range(0.8, 1.4), 1.0))
@@ -1051,10 +1087,21 @@ func _scatter_forest_floor_details() -> void:
 	fallen_log_instances = logs
 	world_root.add_child(logs)
 
-
 func _scatter_river_reeds() -> void:
 	var reed_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	reed_rng.seed = WORLD_SEED + 1559
+	var reed_points: Array[Vector2] = []
+	for i in range(108):
+		for attempt in range(18):
+			var z: float = reed_rng.randf_range(-82.0, 82.0)
+			var side: float = -1.0 if i % 2 == 0 else 1.0
+			var bank_distance: float = _river_bank_distance_at(z, side)
+			var x: float = _river_center(z) + side * (bank_distance + reed_rng.randf_range(0.12, 1.35))
+			var point: Vector2 = Vector2(x, z)
+			if _distance_to_trail(point) < 3.2 or terrain_sampler.slope_at(x, z) > 0.62:
+				continue
+			reed_points.append(point)
+			break
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
@@ -1064,17 +1111,15 @@ func _scatter_river_reeds() -> void:
 	reed_mesh.height = 0.92
 	reed_mesh.radial_segments = 5
 	multi.mesh = reed_mesh
-	multi.instance_count = 108
-	for i in range(multi.instance_count):
-		var z: float = reed_rng.randf_range(-82.0, 82.0)
-		var side: float = -1.0 if i % 2 == 0 else 1.0
-		var x: float = _river_center(z) + side * reed_rng.randf_range(4.0, 5.8)
+	multi.instance_count = reed_points.size()
+	for i in range(reed_points.size()):
+		var point: Vector2 = reed_points[i]
 		var angle: float = reed_rng.randf_range(0.0, TAU)
 		var lean: float = reed_rng.randf_range(-0.28, 0.28)
 		var basis: Basis = Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, lean)
 		var scale_value: float = reed_rng.randf_range(0.65, 1.3)
 		basis = basis.scaled(Vector3(scale_value, scale_value, scale_value))
-		multi.set_instance_transform(i, Transform3D(basis, Vector3(x, _height_at(x, z) + 0.40, z)))
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.40, point.y)))
 		var tint: float = reed_rng.randf_range(0.78, 1.15)
 		multi.set_instance_color(i, Color(0.31 * tint, 0.48 * tint, 0.24 * tint))
 	river_reed_instances = MultiMeshInstance3D.new()
@@ -1145,6 +1190,20 @@ func _scatter_resources() -> void:
 		var plant_type: String = "berries" if i % 3 == 0 else "fiber"
 		_create_plant(point.x, point.y, "plant_%03d" % id_counter, plant_type)
 
+func _is_forest_detail_point_valid(point: Vector2, trail_clearance: float = 4.0, max_slope: float = 0.48) -> bool:
+	if point.length() < 13.5 or point.length() > 84.0:
+		return false
+	if _distance_to_trail(point) < trail_clearance:
+		return false
+	if absf(point.x - _river_center(point.y)) < 9.0:
+		return false
+	if point.distance_to(Vector2(48.0, -49.0)) < 12.0 or point.distance_to(Vector2(-43.0, 34.0)) < 10.0:
+		return false
+	if terrain_sampler.slope_at(point.x, point.y) > max_slope:
+		return false
+	return true
+
+
 func _distance_to_trail(point: Vector2) -> float:
 	if trail_points.size() < 2:
 		return INF
@@ -1157,16 +1216,19 @@ func _distance_to_trail(point: Vector2) -> float:
 	return nearest
 
 
-func _random_world_point(min_distance: float, max_distance: float) -> Vector2:
+func _random_world_point(min_distance: float, max_distance: float, source_rng: RandomNumberGenerator = null) -> Vector2:
+	var point_rng: RandomNumberGenerator = rng if source_rng == null else source_rng
 	for attempt in range(90):
-		var x: float = rng.randf_range(-max_distance, max_distance)
-		var z: float = rng.randf_range(-max_distance, max_distance)
+		var x: float = point_rng.randf_range(-max_distance, max_distance)
+		var z: float = point_rng.randf_range(-max_distance, max_distance)
 		var point: Vector2 = Vector2(x, z)
 		if point.length() < maxf(min_distance, 13.5) or point.length() > max_distance:
 			continue
 		if absf(x - _river_center(z)) < 9.0:
 			continue
 		if _distance_to_trail(point) < 3.6:
+			continue
+		if terrain_sampler.slope_at(x, z) > 0.56:
 			continue
 		return point
 	return Vector2(-62.0, 62.0)
@@ -1224,12 +1286,13 @@ func _random_ridge_point() -> Vector2:
 
 
 func _random_plant_point() -> Vector2:
-	for attempt in range(70):
+	for attempt in range(90):
 		var z: float = rng.randf_range(-76.0, 76.0)
 		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
-		var x: float = _river_center(z) + side * rng.randf_range(5.0, 8.5)
+		var bank_distance: float = _river_bank_distance_at(z, side)
+		var x: float = _river_center(z) + side * (bank_distance + rng.randf_range(0.7, 2.8))
 		var point: Vector2 = Vector2(x, z)
-		if _distance_to_trail(point) < 3.2:
+		if _distance_to_trail(point) < 3.2 or terrain_sampler.slope_at(x, z) > 0.52:
 			continue
 		var overlaps_plant: bool = false
 		for existing in river_plant_points:
@@ -1260,6 +1323,7 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	# Each tree owns a deterministic visual stream so canopy variation cannot reshuffle world placement.
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
+	body.rotation.y = tree_rng.randf_range(0.0, TAU)
 	var pine_chance: float = 0.58 if x > 0.0 else 0.16
 	var use_conifer: bool = tree_rng.randf() < pine_chance
 	var model_list: Array[PackedScene] = conifer_tree_models if use_conifer else broadleaf_tree_models
@@ -1344,6 +1408,8 @@ func _create_rock(x: float, z: float, world_id: String) -> void:
 	body.add_child(collision)
 	var rock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rock_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 3571
+	var rock_normal: Vector3 = terrain_sampler.surface_normal(x, z)
+	body.rotation = Vector3(atan2(rock_normal.z, rock_normal.y) * 0.28, rock_rng.randf_range(0.0, TAU), -atan2(rock_normal.x, rock_normal.y) * 0.28)
 	if not rock_model_scenes.is_empty():
 		for rock_index in range(3):
 			var model_scene: PackedScene = rock_model_scenes[rock_rng.randi_range(0, rock_model_scenes.size() - 1)]
@@ -1426,11 +1492,15 @@ func _create_plant(x: float, z: float, world_id: String, resource_type: String) 
 	resource_nodes[world_id] = body
 
 func _scatter_wildlife() -> void:
+	var wildlife_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	wildlife_rng.seed = WORLD_SEED + 2017
 	for i in range(5):
-		var point: Vector2 = _random_world_point(26.0, 72.0)
+		var point: Vector2 = _random_world_point(26.0, 72.0, wildlife_rng)
 		_create_deer(point.x, point.y, i)
 
 func _create_deer(x: float, z: float, deer_index: int) -> void:
+	var deer_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	deer_rng.seed = WORLD_SEED + 5003 + deer_index * 7919
 	var deer: Node3D = Node3D.new()
 	deer.name = "MosslightDeer_%02d" % deer_index
 	deer.position = Vector3(x, _height_at(x, z), z)
@@ -1524,7 +1594,7 @@ func _create_deer(x: float, z: float, deer_index: int) -> void:
 	world_root.add_child(deer)
 	wildlife_agents.append({
 		"node": deer,
-		"direction": Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized(),
+		"direction": Vector3(deer_rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized(),
 		"turn_timer": rng.randf_range(1.5, 4.0),
 		"state": "wander",
 		"leg_pivots": leg_pivots,

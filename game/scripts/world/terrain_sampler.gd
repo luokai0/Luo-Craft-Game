@@ -44,10 +44,21 @@ func height_at(x: float, z: float) -> float:
 	# independent broad noise could leave one bank lower than the waterline.
 	var corridor_blend: float = (1.0 - smooth_range(5.0, 14.0, river_distance)) * 0.82
 	var coherent_base: float = lerpf(local_base, river_base, corridor_blend)
+	# Landmark foundations are deliberately level pads with broad, natural transitions.
+	var shrine_anchor: Vector2 = Vector2(48.0, -49.0)
+	var shrine_blend: float = 1.0 - smooth_range(4.0, 9.0, Vector2(x, z).distance_to(shrine_anchor))
+	coherent_base = lerpf(coherent_base, _base_height_at(shrine_anchor.x, shrine_anchor.y), shrine_blend)
+	var stone_circle_anchor: Vector2 = Vector2(-43.0, 34.0)
+	var stone_circle_blend: float = 1.0 - smooth_range(5.5, 11.0, Vector2(x, z).distance_to(stone_circle_anchor))
+	coherent_base = lerpf(coherent_base, _base_height_at(stone_circle_anchor.x, stone_circle_anchor.y), stone_circle_blend)
 	var channel: float = -0.92 * (1.0 - smooth_range(2.2, 4.8, river_distance))
 	var waterfall_zone: float = 1.0 - smooth_range(4.0, 12.0, river_distance)
 	var waterfall_drop: float = -1.9 * smooth_range(39.0, 44.0, z) * waterfall_zone
 	return coherent_base + channel + waterfall_drop
+
+func moisture_at(x: float, z: float) -> float:
+	return clampf(moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
+
 
 func surface_normal(x: float, z: float, sample_step: float = 0.5) -> Vector3:
 	var left_height: float = height_at(x - sample_step, z)

@@ -376,8 +376,12 @@ func _run() -> void:
 	var bank_height: float = float(game.call("_height_at", river_center + 10.0, -26.0))
 	if bank_height < river_bed + 0.35:
 		failures.append("river channel is not carved below its banks")
-	if game.get_node_or_null("World/RiverbankPebbles") == null:
-		failures.append("riverbank detail layer is missing")
+	var pebble_layer: MultiMeshInstance3D = game.get_node_or_null("World/RiverbankPebbles") as MultiMeshInstance3D
+	if pebble_layer == null or pebble_layer.multimesh.instance_count < 100:
+		failures.append("riverbank pebble layer is missing or too sparse")
+	var reed_layer: MultiMeshInstance3D = game.get_node_or_null("World/RiverbankReeds") as MultiMeshInstance3D
+	if reed_layer == null or reed_layer.multimesh.instance_count < 90:
+		failures.append("riverbank reed layer is missing or too sparse")
 	if game.get_node_or_null("World/MosslightFalls/WaterCurtain") == null:
 		failures.append("river waterfall curtain is missing")
 	if int(game.get("nature_models_loaded")) < 9:
@@ -394,6 +398,12 @@ func _run() -> void:
 	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
 	if understory == null or understory.multimesh.instance_count < 300:
 		failures.append("forest understory instancing is missing")
+	if understory != null:
+		for instance_index in range(understory.multimesh.instance_count):
+			var fern_position: Vector3 = understory.multimesh.get_instance_transform(instance_index).origin
+			if float(game.call("_distance_to_trail", Vector2(fern_position.x, fern_position.z))) < 3.95:
+				failures.append("forest fern intrudes into the main trail clearance")
+				break
 	var tree_points: Array = game.get("forest_tree_points")
 	if tree_points.size() < 50:
 		failures.append("clustered forest placement is incomplete")
@@ -415,6 +425,24 @@ func _run() -> void:
 		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
 	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
 		failures.append("secondary stone-circle landmark is missing")
+	var shrine_slope: float = float(sampler.call("slope_at", 48.0, -49.0))
+	var stone_circle_slope: float = float(sampler.call("slope_at", -43.0, 34.0))
+	if shrine_slope > 0.03 or stone_circle_slope > 0.03:
+		failures.append("landmark foundations are not level enough: shrine=%.4f circle=%.4f" % [shrine_slope, stone_circle_slope])
+	for tree_point_value in game.get("forest_tree_points") as Array:
+		var tree_point: Vector2 = tree_point_value
+		if float(sampler.call("slope_at", tree_point.x, tree_point.y)) > 0.56:
+			failures.append("forest tree was placed on an excessive terrain slope")
+			break
+	for plant_point_value in game.get("river_plant_points") as Array:
+		var plant_point: Vector2 = plant_point_value
+		var plant_side: float = signf(plant_point.x - float(game.call("_river_center", plant_point.y)))
+		var plant_bank_distance: float = float(game.call("_river_bank_distance_at", plant_point.y, plant_side))
+		var plant_river_distance: float = absf(plant_point.x - float(game.call("_river_center", plant_point.y)))
+		if plant_river_distance < plant_bank_distance + 0.55 or plant_river_distance > plant_bank_distance + 3.0:
+			failures.append("riverbank resource plant is not placed in its moisture shelf")
+			break
+
 	var moss_patches: MultiMeshInstance3D = game.get_node("World/ForestMossPatches") as MultiMeshInstance3D
 	if moss_patches == null or moss_patches.multimesh.instance_count < 140:
 		failures.append("forest floor moss detail layer is missing")
