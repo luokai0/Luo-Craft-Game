@@ -29,7 +29,8 @@ var berry_bush_model_scene: PackedScene
 var nature_models_loaded: int = 0
 var player: CharacterBody3D
 var camera_pivot: Node3D
-var camera_arm: SpringArm3D
+var camera_arm: Node3D
+var camera_collision_ray: RayCast3D
 var camera: Camera3D
 var player_visual_root: Node3D
 var player_arm_pivots: Array[Node3D] = []
@@ -234,6 +235,18 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = -0.15
 	player.move_and_slide()
 	_constrain_player_to_world()
+	_update_camera_collision()
+
+func _update_camera_collision() -> void:
+	if not is_instance_valid(camera_arm) or not is_instance_valid(camera) or not is_instance_valid(camera_collision_ray):
+		return
+	camera_collision_ray.force_raycast_update()
+	var camera_distance: float = 6.2
+	if camera_collision_ray.is_colliding():
+		var hit_local: Vector3 = camera_arm.to_local(camera_collision_ray.get_collision_point())
+		camera_distance = clampf(hit_local.z - 0.28, 1.8, 6.2)
+	camera.position = Vector3(0.0, 0.0, camera_distance)
+
 
 func _constrain_player_to_world() -> void:
 	if not is_instance_valid(player):
@@ -1651,22 +1664,25 @@ func _create_player() -> void:
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
 	player.add_child(camera_pivot)
-	camera_arm = SpringArm3D.new()
+	camera_arm = Node3D.new()
 	camera_arm.name = "CameraArm"
-	camera_arm.spring_length = 5.2
-	camera_arm.collision_mask = 1
-	camera_arm.margin = 0.18
-	var camera_probe: SphereShape3D = SphereShape3D.new()
-	camera_probe.radius = 0.24
-	camera_arm.shape = camera_probe
-	camera_arm.rotation_degrees.x = -12.0
+	camera_arm.rotation_degrees.x = -14.0
 	camera_pivot.add_child(camera_arm)
+	camera_collision_ray = RayCast3D.new()
+	camera_collision_ray.name = "CameraCollisionRay"
+	camera_collision_ray.target_position = Vector3(0.0, 0.0, 6.2)
+	camera_collision_ray.collision_mask = 1
+	camera_collision_ray.add_exception(player)
+	camera_collision_ray.enabled = true
+	camera_arm.add_child(camera_collision_ray)
 	camera = Camera3D.new()
 	camera.name = "ThirdPersonCamera"
-	camera.position = Vector3.ZERO
+	camera.position = Vector3(0.0, 0.0, 6.2)
 	camera.rotation_degrees.x = 0.0
 	camera.current = true
-	camera.fov = 72.0
+	camera.fov = 68.0
+	camera.near = 0.08
+	camera.far = 180.0
 	camera_arm.add_child(camera)
 	interaction_ray = RayCast3D.new()
 	interaction_ray.name = "InteractionRay"
