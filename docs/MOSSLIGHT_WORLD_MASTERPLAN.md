@@ -748,3 +748,25 @@ These are implementation choices, not claims of physical-device performance. The
 - Enforce forest-influence, slope, trail, landmark, tree-trunk, ridge-rock and shrub-to-shrub clearances. Shrubs are visual dressing only and create no new physics bodies.
 - Keep the shrub count modest (18 target instances) to add a mid-height transition between tree canopies and ferns/moss without inflating draw calls.
 - Validate that every forest pocket receives shrubs, all placements remain in the forest habitat mask, and no shrub overlaps a tree clearance.
+
+
+## Player presentation milestone — horned kangaroo-man and overhead third-person camera
+
+### Character silhouette and materials
+- Replace the current field-scout outfit with a readable humanoid male silhouette built from native Godot meshes: broad white torso/chest, white neck/head/arms/hands, two black swept horns rooted at the forehead, and two elongated brown hind legs.
+- Model each kangaroo leg as a powerful thigh, long hock, ankle joint and elongated forward foot with three small toe claws. Preserve separate hip pivots so the existing gait system can animate the legs.
+- Add deterministic, instanced brown fur strands over the thighs and hocks; use two MultiMesh families, not dozens of independent scene nodes.
+- Keep the avatar asset-free and compatible with the project's Compatibility renderer. Do not introduce a new external model dependency.
+
+### Third-person camera and mobile controls
+- Keep one active Camera3D, always in third-person; do not add a first-person toggle or camera.
+- Start with a higher over-the-shoulder view (28° downward pitch), a 7.4 m boom and a tighter 66° field of view so the full horned silhouette and nearby ground remain visible.
+- Preserve 360° yaw orbit; allow touch-drag orbit on the right side and mouse-right-drag on desktop. Clamp elevation between 8° and 55° downward.
+- Extend the collision ray to the new boom length and pull the camera in before it clips into world geometry.
+- Move the camera target above the taller avatar's shoulder line, but keep the camera rig parented to the physical player so movement remains responsive.
+
+### Physical integration and acceptance tests
+- Extend the CharacterBody3D capsule to enclose the horned silhouette, with its lower end still at the feet and collision mask still including terrain.
+- Keep movement, gathering ray, jump, survival, inventory, save/load and world bounds unchanged.
+- Verify required body/horn/leg meshes, requested material colours, fur instance counts, collision height and foot-centred capsule placement in the headless smoke test.
+- Verify the camera is current, elevated, third-person only, has a working obstruction ray and responds to touch-drag yaw and pitch without escaping its elevation clamp.

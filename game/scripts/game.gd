@@ -45,7 +45,7 @@ var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: Node3D
 var camera_collision_ray: RayCast3D
-var camera_distance: float = 6.2
+var camera_distance: float = 7.4
 var camera: Camera3D
 var player_visual_root: Node3D
 var player_arm_pivots: Array[Node3D] = []
@@ -240,10 +240,10 @@ func _update_camera_collision() -> void:
 	if not is_instance_valid(camera_arm) or not is_instance_valid(camera) or not is_instance_valid(camera_collision_ray):
 		return
 	camera_collision_ray.force_raycast_update()
-	camera_distance = 6.2
+	camera_distance = 7.4
 	if camera_collision_ray.is_colliding():
 		var hit_local: Vector3 = camera_arm.to_local(camera_collision_ray.get_collision_point())
-		camera_distance = clampf(hit_local.z - 0.28, 1.8, 6.2)
+		camera_distance = clampf(hit_local.z - 0.32, 2.0, 7.4)
 	camera.position = Vector3(0.0, 0.0, camera_distance)
 
 
@@ -1439,8 +1439,8 @@ func _scatter_forest_shrubs() -> void:
 				shrub_root.add_child(shrub)
 				placed_shrub = true
 				break
-		if not placed_shrub:
-			print("FOREST_SHRUB_SLOT_SKIPPED cluster=%d slot=%d" % [cluster_index, shrub_index])
+			if not placed_shrub:
+				print("FOREST_SHRUB_SLOT_SKIPPED cluster=%d slot=%d" % [cluster_index, shrub_index])
 	shrub_root.set_meta("placement_points", forest_shrub_points.duplicate())
 	shrub_root.set_meta("cluster_counts", forest_shrub_cluster_counts.duplicate())
 	print("FOREST_SHRUBS_PLACED count=%d clusters=%s" % [forest_shrub_points.size(), str(forest_shrub_cluster_counts)])
@@ -2024,119 +2024,200 @@ func _update_world_ambience(delta: float) -> void:
 		torch_light.light_energy = 1.75 + sin(wind_clock * 7.5) * 0.12
 
 func _create_player_visual() -> void:
-	# A readable, low-poly frontier scout silhouette built from native meshes (no paid assets).
+	# Distinctive horned humanoid: white body, black forehead horns and
+	# powerful brown digitigrade kangaroo legs with a low-cost fur instancer.
 	player_visual_root = Node3D.new()
-	player_visual_root.name = "ScoutVisual"
+	player_visual_root.name = "HornedKangarooMan"
+	player_visual_root.set_meta("avatar_design", "white_body_black_forehead_horns_brown_hairy_kangaroo_legs")
 	player.add_child(player_visual_root)
-	var skin := _material(Color(0.72, 0.48, 0.32), 0.82)
-	var tunic := _material(Color(0.20, 0.29, 0.22), 0.92)
-	var tunic_light := _material(Color(0.34, 0.43, 0.30), 0.88)
-	var trousers := _material(Color(0.18, 0.22, 0.20), 0.95)
-	var leather := _material(Color(0.25, 0.15, 0.09), 0.9)
-	var metal := _material(Color(0.48, 0.48, 0.40), 0.42)
-	var hair := _material(Color(0.12, 0.095, 0.07), 0.95)
-	var eye := _material(Color(0.075, 0.055, 0.04), 0.38)
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.31
-	torso.height = 0.94
-	_add_player_part("FieldTunic", torso, tunic, Vector3(0.0, 1.12, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.9))
-	var chest := BoxMesh.new()
-	chest.size = Vector3(0.48, 0.20, 0.12)
-	_add_player_part("ChestWrap", chest, tunic_light, Vector3(0.0, 1.35, -0.265), Vector3(0.0, 0.0, -8.0), Vector3.ONE)
-	var belt := CylinderMesh.new()
-	belt.top_radius = 0.29
-	belt.bottom_radius = 0.29
-	belt.height = 0.11
-	_add_player_part("UtilityBelt", belt, leather, Vector3(0.0, 0.82, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.9))
-	var buckle := BoxMesh.new()
-	buckle.size = Vector3(0.13, 0.12, 0.035)
-	_add_player_part("BeltBuckle", buckle, metal, Vector3(0.0, 0.82, -0.29), Vector3.ZERO, Vector3.ONE)
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.235
-	head_mesh.height = 0.47
-	_add_player_part("Head", head_mesh, skin, Vector3(0.0, 1.83, 0.0), Vector3.ZERO, Vector3(0.94, 1.08, 0.92))
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.245
-	hair_mesh.height = 0.30
-	_add_player_part("Hair", hair_mesh, hair, Vector3(0.0, 1.99, 0.015), Vector3.ZERO, Vector3(1.0, 0.62, 1.0))
+
+	var body_white: StandardMaterial3D = _material(Color(0.94, 0.95, 0.97), 0.78)
+	var horn_black: StandardMaterial3D = _material(Color(0.018, 0.019, 0.022), 0.34)
+	var eye_black: StandardMaterial3D = _material(Color(0.025, 0.022, 0.02), 0.3)
+	var leg_brown: StandardMaterial3D = _material(Color(0.30, 0.16, 0.075), 0.96)
+	var fur_material: StandardMaterial3D = _material(Color.WHITE, 0.98)
+	fur_material.vertex_color_use_as_albedo = true
+
+	var torso: CapsuleMesh = CapsuleMesh.new()
+	torso.radius = 0.36
+	torso.height = 1.12
+	torso.radial_segments = 12
+	_add_player_part("Torso", torso, body_white, Vector3(0.0, 1.98, 0.0), Vector3.ZERO, Vector3(1.12, 1.0, 0.92))
+	var chest: SphereMesh = SphereMesh.new()
+	chest.radius = 0.34
+	chest.height = 0.48
+	chest.radial_segments = 12
+	chest.rings = 6
+	_add_player_part("Chest", chest, body_white, Vector3(0.0, 2.18, -0.045), Vector3.ZERO, Vector3(1.18, 0.72, 0.90))
+	var neck: CylinderMesh = CylinderMesh.new()
+	neck.top_radius = 0.13
+	neck.bottom_radius = 0.15
+	neck.height = 0.25
+	neck.radial_segments = 10
+	_add_player_part("Neck", neck, body_white, Vector3(0.0, 2.48, 0.0), Vector3.ZERO, Vector3.ONE)
+
+	var head: SphereMesh = SphereMesh.new()
+	head.radius = 0.245
+	head.height = 0.49
+	head.radial_segments = 14
+	head.rings = 8
+	_add_player_part("Head", head, body_white, Vector3(0.0, 2.66, 0.0), Vector3.ZERO, Vector3(0.98, 1.04, 0.92))
 	for side in [-1.0, 1.0]:
-		var eye_mesh := SphereMesh.new()
+		var eye_mesh: SphereMesh = SphereMesh.new()
 		eye_mesh.radius = 0.027
-		eye_mesh.height = 0.045
-		_add_player_part("Eye", eye_mesh, eye, Vector3(side * 0.082, 1.85, -0.207), Vector3.ZERO, Vector3(1.0, 1.0, 0.5))
-		var arm := CapsuleMesh.new()
-		arm.radius = 0.115
-		arm.height = 0.66
-		var arm_pivot: Node3D = _add_player_limb("ArmPivot", "Sleeve", arm, tunic, Vector3(side * 0.39, 1.43, -0.005), Vector3(0.0, -0.33, 0.0), Vector3.ONE)
+		eye_mesh.height = 0.042
+		_add_player_part("EyeLeft" if side < 0.0 else "EyeRight", eye_mesh, eye_black, Vector3(side * 0.085, 2.67, -0.222), Vector3.ZERO, Vector3(1.0, 1.0, 0.48))
+		var brow: BoxMesh = BoxMesh.new()
+		brow.size = Vector3(0.09, 0.025, 0.025)
+		_add_player_part("BrowLeft" if side < 0.0 else "BrowRight", brow, horn_black, Vector3(side * 0.085, 2.72, -0.225), Vector3(0.0, 0.0, side * -8.0), Vector3.ONE)
+		var horn_base: SphereMesh = SphereMesh.new()
+		horn_base.radius = 0.105
+		horn_base.height = 0.14
+		_add_player_part("HornRootLeft" if side < 0.0 else "HornRootRight", horn_base, horn_black, Vector3(side * 0.145, 2.82, -0.17), Vector3.ZERO, Vector3(0.9, 0.72, 0.9))
+		var horn: ConeMesh = ConeMesh.new()
+		horn.bottom_radius = 0.095
+		horn.top_radius = 0.008
+		horn.height = 0.48
+		horn.radial_segments = 8
+		_add_player_part("HornLeft" if side < 0.0 else "HornRight", horn, horn_black, Vector3(side * 0.155, 2.94, -0.19), Vector3(-16.0, 0.0, side * 23.0), Vector3.ONE)
+
+	for side in [-1.0, 1.0]:
+		var arm: CapsuleMesh = CapsuleMesh.new()
+		arm.radius = 0.125
+		arm.height = 0.78
+		arm.radial_segments = 10
+		var arm_pivot: Node3D = _add_player_limb("ArmPivot", "WhiteArm", arm, body_white, Vector3(side * 0.43, 2.18, 0.0), Vector3(0.0, -0.37, 0.0), Vector3.ONE)
 		player_arm_pivots.append(arm_pivot)
-		var hand := SphereMesh.new()
-		hand.radius = 0.105
+		var hand: SphereMesh = SphereMesh.new()
+		hand.radius = 0.12
 		hand.height = 0.20
-		_add_player_limb("HandPivot", "Glove", hand, leather, Vector3(side * 0.39, 1.43, -0.005), Vector3(0.0, -0.69, -0.01), Vector3.ONE)
-		var leg := CapsuleMesh.new()
-		leg.radius = 0.145
-		leg.height = 0.73
-		var leg_pivot: Node3D = _add_player_limb("LegPivot", "Trousers", leg, trousers, Vector3(side * 0.17, 0.78, 0.0), Vector3(0.0, -0.36, 0.0), Vector3(1.0, 1.0, 0.92))
-		player_leg_pivots.append(leg_pivot)
-		var boot := BoxMesh.new()
-		boot.size = Vector3(0.24, 0.18, 0.36)
-		_add_player_limb("BootPivot", "Boot", boot, leather, Vector3(side * 0.17, 0.78, 0.0), Vector3(0.0, -0.68, -0.055), Vector3.ONE)
-	var pack := BoxMesh.new()
-	pack.size = Vector3(0.42, 0.48, 0.24)
-	_add_player_part("TrailPack", pack, leather, Vector3(0.0, 1.18, 0.30), Vector3.ZERO, Vector3.ONE)
-	var pack_roll := SphereMesh.new()
-	pack_roll.radius = 0.17
-	pack_roll.height = 0.36
-	_add_player_part("Bedroll", pack_roll, tunic_light, Vector3(0.0, 1.48, 0.36), Vector3(90.0, 0.0, 0.0), Vector3(1.0, 0.65, 0.65))
-	var shoulder_strap := BoxMesh.new()
-	shoulder_strap.size = Vector3(0.075, 0.70, 0.045)
-	_add_player_part("PackStrap", shoulder_strap, leather, Vector3(0.0, 1.18, -0.20), Vector3(0.0, 0.0, -14.0), Vector3.ONE)
+		_add_player_limb("HandPivot", "WhiteHand", hand, body_white, Vector3(side * 0.43, 2.18, 0.0), Vector3(0.0, -0.78, -0.015), Vector3(0.95, 1.0, 0.9))
+
+		var leg_root: Node3D = Node3D.new()
+		leg_root.name = "KangarooLegLeft" if side < 0.0 else "KangarooLegRight"
+		leg_root.position = Vector3(side * 0.235, 1.43, 0.015)
+		player_visual_root.add_child(leg_root)
+		var thigh: CapsuleMesh = CapsuleMesh.new()
+		thigh.radius = 0.255
+		thigh.height = 1.02
+		thigh.radial_segments = 12
+		_add_player_child_mesh(leg_root, "PowerThigh", thigh, leg_brown, Vector3(0.0, -0.40, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 0.94))
+		var hock: CapsuleMesh = CapsuleMesh.new()
+		hock.radius = 0.145
+		hock.height = 0.92
+		hock.radial_segments = 10
+		_add_player_child_mesh(leg_root, "LongHock", hock, leg_brown, Vector3(0.0, -1.02, 0.035), Vector3(0.0, 0.0, 0.0), Vector3(0.92, 1.0, 0.9))
+		var ankle: SphereMesh = SphereMesh.new()
+		ankle.radius = 0.16
+		ankle.height = 0.24
+		_add_player_child_mesh(leg_root, "HockJoint", ankle, leg_brown, Vector3(0.0, -1.39, 0.015), Vector3.ZERO, Vector3(0.9, 1.0, 0.9))
+		var foot: SphereMesh = SphereMesh.new()
+		foot.radius = 0.25
+		foot.height = 0.28
+		foot.radial_segments = 10
+		foot.rings = 5
+		_add_player_child_mesh(leg_root, "LongKangarooFoot", foot, leg_brown, Vector3(0.0, -1.43, -0.22), Vector3.ZERO, Vector3(0.92, 0.58, 1.65))
+		var claw_material: StandardMaterial3D = _material(Color(0.12, 0.075, 0.04), 0.76)
+		for toe_index in range(3):
+			var toe: ConeMesh = ConeMesh.new()
+			toe.bottom_radius = 0.035
+			toe.top_radius = 0.004
+			toe.height = 0.16
+			toe.radial_segments = 6
+			var toe_x: float = (float(toe_index) - 1.0) * 0.105
+			_add_player_child_mesh(leg_root, "ToeClaw%d" % toe_index, toe, claw_material, Vector3(toe_x, -1.47, -0.49), Vector3(-90.0, 0.0, 0.0), Vector3.ONE)
+		_create_kangaroo_fur(leg_root, 8201 if side < 0.0 else 8202, fur_material)
+		player_leg_pivots.append(leg_root)
+
 
 func _add_player_part(part_name: String, mesh: Mesh, material: Material, part_position: Vector3, part_rotation: Vector3, part_scale: Vector3) -> void:
-	var part := MeshInstance3D.new()
+	_add_player_child_mesh(player_visual_root, part_name, mesh, material, part_position, part_rotation, part_scale)
+
+
+func _add_player_child_mesh(parent: Node3D, part_name: String, mesh: Mesh, material: Material, part_position: Vector3, part_rotation: Vector3, part_scale: Vector3) -> MeshInstance3D:
+	var part: MeshInstance3D = MeshInstance3D.new()
 	part.name = part_name
 	part.mesh = mesh
 	part.material_override = material
 	part.position = part_position
 	part.rotation_degrees = part_rotation
 	part.scale = part_scale
-	player_visual_root.add_child(part)
+	parent.add_child(part)
+	return part
+
 
 func _add_player_limb(pivot_name: String, part_name: String, mesh: Mesh, material: Material, pivot_position: Vector3, mesh_offset: Vector3, part_scale: Vector3) -> Node3D:
 	var pivot: Node3D = Node3D.new()
 	pivot.name = pivot_name
 	pivot.position = pivot_position
 	player_visual_root.add_child(pivot)
-	var part: MeshInstance3D = MeshInstance3D.new()
-	part.name = part_name
-	part.mesh = mesh
-	part.material_override = material
-	part.position = mesh_offset
-	part.scale = part_scale
-	pivot.add_child(part)
+	_add_player_child_mesh(pivot, part_name, mesh, material, mesh_offset, Vector3.ZERO, part_scale)
 	return pivot
+
+
+func _create_kangaroo_fur(leg_root: Node3D, seed_value: int, fur_material: StandardMaterial3D) -> void:
+	var fur_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	fur_rng.seed = seed_value
+	var fur_multi: MultiMesh = MultiMesh.new()
+	fur_multi.transform_format = MultiMesh.TRANSFORM_3D
+	fur_multi.use_colors = true
+	var strand_mesh: ConeMesh = ConeMesh.new()
+	strand_mesh.bottom_radius = 0.026
+	strand_mesh.top_radius = 0.001
+	strand_mesh.height = 0.14
+	strand_mesh.radial_segments = 4
+	fur_multi.mesh = strand_mesh
+	fur_multi.instance_count = 64
+	var fur_palette: Array[Color] = [
+		Color(0.24, 0.115, 0.045),
+		Color(0.36, 0.19, 0.085),
+		Color(0.46, 0.27, 0.13),
+		Color(0.31, 0.15, 0.065)
+	]
+	for i in range(fur_multi.instance_count):
+		var on_thigh: bool = i < 40
+		var angle: float = fur_rng.randf_range(0.0, TAU)
+		var normal: Vector3 = Vector3(cos(angle), fur_rng.randf_range(-0.12, 0.12), sin(angle)).normalized()
+		var radius: float = 0.252 if on_thigh else 0.145
+		var center_y: float = -0.40 if on_thigh else -1.02
+		var half_height: float = 0.36 if on_thigh else 0.31
+		var surface_y: float = center_y + fur_rng.randf_range(-half_height, half_height)
+		var axis: Vector3 = Vector3.UP.cross(normal)
+		var strand_basis: Basis = Basis.IDENTITY
+		if axis.length_squared() > 0.000001:
+			strand_basis = Basis(axis.normalized(), acos(clampf(Vector3.UP.dot(normal), -1.0, 1.0)))
+		strand_basis = strand_basis.scaled(Vector3.ONE * fur_rng.randf_range(0.75, 1.18))
+		var strand_position: Vector3 = Vector3(normal.x * radius, surface_y, normal.z * radius)
+		fur_multi.set_instance_transform(i, Transform3D(strand_basis, strand_position))
+		fur_multi.set_instance_color(i, fur_palette[fur_rng.randi_range(0, fur_palette.size() - 1)])
+	var fur_instances: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	fur_instances.name = "FurTufts"
+	fur_instances.multimesh = fur_multi
+	fur_instances.material_override = fur_material
+	leg_root.add_child(fur_instances)
+
 
 func _update_player_animation(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(player_visual_root):
 		return
 	var horizontal_speed: float = Vector2(player.velocity.x, player.velocity.z).length()
 	var moving: bool = horizontal_speed > 0.35 and player.is_on_floor()
-	var gait_rate: float = 9.5 if is_sprinting else 7.0
-	var gait: float = sin(wind_clock * gait_rate) if moving else sin(wind_clock * 1.7) * 0.035
-	player_visual_root.position.y = 0.035 + (absf(gait) * 0.055 if moving else sin(wind_clock * 1.7) * 0.012)
-	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.018, -0.075, 0.075)
+	var gait_rate: float = 9.0 if is_sprinting else 6.8
+	var gait: float = sin(wind_clock * gait_rate) if moving else sin(wind_clock * 1.7) * 0.025
+	player_visual_root.position.y = 0.035 + (absf(gait) * 0.045 if moving else sin(wind_clock * 1.7) * 0.01)
+	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.014, -0.06, 0.06)
 	for i in range(player_arm_pivots.size()):
 		var phase: float = gait if i == 0 else -gait
-		player_arm_pivots[i].rotation.x = phase * (0.42 if moving else 0.06)
+		player_arm_pivots[i].rotation.x = phase * (0.38 if moving else 0.035)
 	for i in range(player_leg_pivots.size()):
 		var phase: float = gait if i == 0 else -gait
-		player_leg_pivots[i].rotation.x = -phase * (0.52 if moving else 0.025)
+		player_leg_pivots[i].rotation.x = -phase * (0.34 if moving else 0.018)
+
 
 func _create_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	# CharacterBody3D origin is at the feet; keep the capsule bottom slightly
-	# above the generated surface so the first physics step can resolve contact.
+	# The capsule encloses the taller horned silhouette and remains foot-grounded.
 	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 0.20, 0.0)
 	player.collision_layer = 2
 	player.collision_mask = 1
@@ -2147,10 +2228,10 @@ func _create_player() -> void:
 	var collision: CollisionShape3D = CollisionShape3D.new()
 	collision.name = "BodyCollision"
 	var capsule: CapsuleShape3D = CapsuleShape3D.new()
-	capsule.radius = 0.36
-	capsule.height = 1.8
+	capsule.radius = 0.38
+	capsule.height = 3.05
 	collision.shape = capsule
-	collision.position.y = 0.9
+	collision.position.y = 1.525
 	player.add_child(collision)
 	_create_player_visual()
 
@@ -2160,30 +2241,30 @@ func _create_player() -> void:
 	torch_light.light_energy = 1.8
 	torch_light.omni_range = 11.0
 	torch_light.shadow_enabled = false
-	torch_light.position = Vector3(0.0, 1.65, -0.42)
+	torch_light.position = Vector3(0.0, 2.05, -0.42)
 	torch_light.visible = false
 	player.add_child(torch_light)
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
-	camera_pivot.position = Vector3(0.0, 1.45, 0.0)
+	camera_pivot.position = Vector3(0.0, 2.02, 0.0)
 	player.add_child(camera_pivot)
 	camera_arm = Node3D.new()
 	camera_arm.name = "CameraArm"
-	camera_arm.rotation_degrees.x = -14.0
+	camera_arm.rotation_degrees.x = -28.0
 	camera_pivot.add_child(camera_arm)
 	camera_collision_ray = RayCast3D.new()
 	camera_collision_ray.name = "CameraCollisionRay"
-	camera_collision_ray.target_position = Vector3(0.0, 0.0, 6.2)
+	camera_collision_ray.target_position = Vector3(0.0, 0.0, 7.4)
 	camera_collision_ray.collision_mask = 1
 	camera_collision_ray.add_exception(player)
 	camera_collision_ray.enabled = true
 	camera_arm.add_child(camera_collision_ray)
 	camera = Camera3D.new()
 	camera.name = "ThirdPersonCamera"
-	camera.position = Vector3(0.0, 0.0, 6.2)
+	camera.position = Vector3(0.0, 0.0, 7.4)
 	camera.rotation_degrees.x = 0.0
 	camera.current = true
-	camera.fov = 68.0
+	camera.fov = 66.0
 	camera.near = 0.08
 	camera.far = 180.0
 	camera_arm.add_child(camera)
@@ -2195,6 +2276,7 @@ func _create_player() -> void:
 	interaction_ray.enabled = true
 	camera.add_child(interaction_ray)
 	world_root.add_child(player)
+
 
 func _create_hud() -> void:
 	ui_layer = CanvasLayer.new()
@@ -2401,7 +2483,7 @@ func _rotate_camera(relative: Vector2) -> void:
 	if not is_instance_valid(camera_pivot):
 		return
 	camera_pivot.rotation.y -= relative.x * 0.0045
-	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -35.0, 25.0)
+	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -55.0, -8.0)
 
 func _jump() -> void:
 	if not is_instance_valid(player) or not player.is_on_floor():

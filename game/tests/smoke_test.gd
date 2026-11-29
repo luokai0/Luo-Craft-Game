@@ -171,16 +171,51 @@ func _run() -> void:
 	var camera_arm: Node3D = camera_pivot.get_node("CameraArm") as Node3D
 	var gameplay_camera: Camera3D = camera_arm.get_node("ThirdPersonCamera") as Camera3D
 	var camera_collision_ray: RayCast3D = camera_arm.get_node("CameraCollisionRay") as RayCast3D
-	if camera_arm.rotation_degrees.x >= 0.0:
-		failures.append("third-person camera boom must angle down toward the player and terrain")
+	if camera_arm.rotation_degrees.x > -24.0 or camera_arm.rotation_degrees.x < -55.0:
+		failures.append("third-person camera must start above the player with a safe downward orbit range")
 	if absf(gameplay_camera.rotation_degrees.x) > 0.1:
 		failures.append("camera pitch must be owned by the camera boom, not double-applied on the camera")
-	if gameplay_camera.position.z < 5.8:
+	if gameplay_camera.position.z < 7.0:
 		failures.append("third-person camera is not positioned behind the player at the intended follow distance")
-	if not camera_collision_ray.enabled or camera_collision_ray.target_position.z < 5.8:
+	if not gameplay_camera.current:
+		failures.append("third-person camera is not the active gameplay camera")
+	if not camera_collision_ray.enabled or camera_collision_ray.target_position.z < 7.0:
 		failures.append("third-person camera collision ray is missing or has an invalid reach")
 	if (camera_collision_ray.collision_mask & 1) == 0:
 		failures.append("camera collision ray does not test world geometry")
+	var body_collision: CollisionShape3D = spawned_player.get_node("BodyCollision") as CollisionShape3D
+	var player_capsule: CapsuleShape3D = body_collision.shape as CapsuleShape3D
+	if player_capsule == null or player_capsule.height < 3.0 or absf(body_collision.position.y - player_capsule.height * 0.5) > 0.02:
+		failures.append("player collision capsule does not enclose the taller horned avatar while staying foot-grounded")
+	var avatar: Node3D = spawned_player.get_node_or_null("HornedKangarooMan") as Node3D
+	if avatar == null:
+		failures.append("custom horned kangaroo-man avatar is missing")
+	else:
+		var torso_part: MeshInstance3D = avatar.get_node_or_null("Torso") as MeshInstance3D
+		var head_part: MeshInstance3D = avatar.get_node_or_null("Head") as MeshInstance3D
+		var left_horn: MeshInstance3D = avatar.get_node_or_null("HornLeft") as MeshInstance3D
+		var right_horn: MeshInstance3D = avatar.get_node_or_null("HornRight") as MeshInstance3D
+		var left_leg: Node3D = avatar.get_node_or_null("KangarooLegLeft") as Node3D
+		var right_leg: Node3D = avatar.get_node_or_null("KangarooLegRight") as Node3D
+		if torso_part == null or head_part == null or left_horn == null or right_horn == null or left_leg == null or right_leg == null:
+			failures.append("avatar is missing a required humanoid, forehead-horn or kangaroo-leg component")
+		else:
+			var torso_material: StandardMaterial3D = torso_part.material_override as StandardMaterial3D
+			var horn_material: StandardMaterial3D = left_horn.material_override as StandardMaterial3D
+			var thigh_part: MeshInstance3D = left_leg.get_node_or_null("PowerThigh") as MeshInstance3D
+			var thigh_material: StandardMaterial3D = thigh_part.material_override as StandardMaterial3D if thigh_part != null else null
+			if torso_material == null or torso_material.albedo_color.r < 0.88 or torso_material.albedo_color.g < 0.88 or torso_material.albedo_color.b < 0.88:
+				failures.append("avatar body is not the requested white colour")
+			if horn_material == null or horn_material.albedo_color.r > 0.08 or horn_material.albedo_color.g > 0.08 or horn_material.albedo_color.b > 0.08:
+				failures.append("forehead horns are not black")
+			if thigh_material == null or thigh_material.albedo_color.r < 0.18 or thigh_material.albedo_color.r > 0.48 or thigh_material.albedo_color.g > thigh_material.albedo_color.r * 0.8:
+				failures.append("kangaroo hind legs are not brown")
+			var left_fur: MultiMeshInstance3D = left_leg.get_node_or_null("FurTufts") as MultiMeshInstance3D
+			var right_fur: MultiMeshInstance3D = right_leg.get_node_or_null("FurTufts") as MultiMeshInstance3D
+			if left_fur == null or right_fur == null or left_fur.multimesh.instance_count < 60 or right_fur.multimesh.instance_count < 60:
+				failures.append("brown kangaroo legs are missing their instanced hairy surface detail")
+			if str(avatar.get_meta("avatar_design", "")) != "white_body_black_forehead_horns_brown_hairy_kangaroo_legs":
+				failures.append("avatar design metadata does not match the requested silhouette")
 	var spawn_height: float = float(game.call("_height_at", spawned_player.position.x, spawned_player.position.z))
 	if absf(spawned_player.position.y - spawn_height) > 0.30:
 		failures.append("player spawn is not grounded at the terrain surface")
@@ -220,6 +255,19 @@ func _run() -> void:
 	game.call("_unhandled_input", hud_touch)
 	if int(game.get("active_look_touch")) != 7:
 		failures.append("unhandled world touch did not begin camera-look input")
+	var starting_yaw: float = camera_pivot.rotation.y
+	var starting_pitch: float = camera_arm.rotation_degrees.x
+	var look_drag: InputEventScreenDrag = InputEventScreenDrag.new()
+	look_drag.index = 7
+	look_drag.position = Vector2(1110.0, 390.0)
+	look_drag.relative = Vector2(80.0, -30.0)
+	game.call("_unhandled_input", look_drag)
+	if is_equal_approx(camera_pivot.rotation.y, starting_yaw):
+		failures.append("touch-drag camera orbit did not change the third-person yaw")
+	if is_equal_approx(camera_arm.rotation_degrees.x, starting_pitch):
+		failures.append("touch-drag camera orbit did not change the third-person elevation")
+	if camera_arm.rotation_degrees.x > -8.0 or camera_arm.rotation_degrees.x < -55.0:
+		failures.append("touch-drag camera orbit escaped its safe overhead pitch limits")
 	hud_touch.pressed = false
 	game.call("_unhandled_input", hud_touch)
 	if int(game.get("active_look_touch")) != -1:
