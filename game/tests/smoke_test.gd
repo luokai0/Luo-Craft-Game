@@ -400,9 +400,11 @@ func _run() -> void:
 		failures.append("forest understory instancing is missing")
 	if understory != null:
 		for instance_index in range(understory.multimesh.instance_count):
-			var fern_position: Vector3 = understory.multimesh.get_instance_transform(instance_index).origin
-			if float(game.call("_distance_to_trail", Vector2(fern_position.x, fern_position.z))) < 3.95:
-				failures.append("forest fern intrudes into the main trail clearance")
+			var fern_local_position: Vector3 = understory.multimesh.get_instance_transform(instance_index).origin
+			var fern_world_position: Vector3 = understory.to_global(fern_local_position)
+			var fern_trail_distance: float = float(game.call("_distance_to_trail", Vector2(fern_world_position.x, fern_world_position.z)))
+			if fern_trail_distance < 3.95:
+				failures.append("forest fern trail clearance %.4f at local=(%.2f, %.2f) world=(%.2f, %.2f)" % [fern_trail_distance, fern_local_position.x, fern_local_position.z, fern_world_position.x, fern_world_position.z])
 				break
 	var tree_points: Array = game.get("forest_tree_points")
 	if tree_points.size() < 50:
