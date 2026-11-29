@@ -1,0 +1,66 @@
+# Aetherwild QA & Release Gates
+
+## Operating standard
+
+A feature is not complete because it parses, imports, or passes a single headless test. Every player-facing change must be checked in a playable Android build, exercised through its real input path, and covered by a regression test where practical.
+
+Keep the existing Aetherwild: The Living Frontier direction. QA fixes should preserve Mosslight Valley's authored layout, landmarks, art direction, and survival-crafting loop unless a change is explicitly approved.
+
+## Release gates
+
+| Gate | Required evidence |
+|---|---|
+| Boot and rendering | Clean install, app reaches a non-blank gameplay frame, current camera, visible world and HUD, no fatal startup or shader-link errors |
+| Player physics | Capsule contacts terrain, remains grounded on slopes, can jump/land, cannot escape the finite playable region, fall recovery works |
+| Touch controls | Joystick, camera drag, action buttons, inventory and multi-touch do not steal or leave each other's input active |
+| Interaction | Every harvestable target is reachable, correctly identified, gathered once, removed, and regrows at its stable world ID |
+| Crafting | Recipes are reachable, station gates work, missing ingredients do not consume anything, output is granted exactly once |
+| Construction | Placement is valid, costs are transactional, structures have expected collision, and saved structures restore at valid terrain heights |
+| Survival | Hunger, thirst, stamina and health remain time-step based; warnings are legible; recovery resets motion and state safely |
+| Persistence | Atomic write, backup recovery, schema validation, autosave, app-pause/close save, quit/relaunch round-trip |
+| Mobile UX | Landscape, safe areas, readable text, touch target size, inventory fit and no clipped controls at supported aspect ratios |
+| Compatibility | Android APK installs and launches on emulator; renderer errors are gated; physical-device matrix is recorded before compatibility claims |
+| Performance | Release-like frame-time, memory, thermal and battery measurements on target hardware; no speculative optimization |
+| Release artifact | APK checksum, ABI metadata, clean install/restart evidence, release notes and verified gameplay screenshot |
+
+## Current findings
+
+### Fixed or covered by current regression checks
+
+- Player terrain support now uses a native HeightMapShape3D generated from the same sampled heightfield as the visible terrain.
+- The headless smoke test checks the terrain collision shape, collision layers/masks, player capsule, floor contact and a ground ray at spawn.
+- Saved player positions below terrain are corrected; player velocity is cleared after restore.
+- Save schema version validation rejects malformed version values and backup recovery is tested against a structurally invalid primary.
+- Touch routing now defers world-camera and joystick handling to _unhandled_input, allowing HUD Controls to consume button taps first.
+- Inventory opening clears stale multi-touch movement/look state.
+- The player is constrained to the authored valley radius and is recovered if below the terrain.
+- Android CI now checks for GLES shader-link failures and rejects effectively blank screenshots rather than treating a live process as proof of gameplay.
+
+### Open verification items
+
+- The current Android 15 emulator uses Google SwiftShader. A previous build launched but captured a uniform clear-colour frame while logging GLES3 uniform-limit shader failures. The latest Compatibility light-budget change must prove that this is resolved; do not infer success from process survival.
+- The user's Poco X3 NFC / Adreno 618 still requires a physical-device install and play session. Emulator success is not a substitute.
+- The game currently has manual/checkpoint saves but needs a dedicated, throttled autosave path and app-pause/close persistence.
+- Placed shelter, workbench and campfire need physical collision and safe placement validation; visuals alone are not enough.
+- The timber bridge needs a verified walkable approach from both banks, not just a deck mesh and collision.
+- HUD safe-area and aspect-ratio checks need a landscape resolution sweep, including narrow and ultrawide phones.
+- Measure and reduce the universal APK size only after inspecting ABI and asset contributions; do not trade away required device coverage without a documented packaging decision.
+
+## High-value next work
+
+1. Complete renderer validation and inspect the actual Android screenshot.
+2. Add dedicated throttled autosave, load the newest valid manual/autosave snapshot, and save on Android pause/close.
+3. Add placement validation and collision proxies for player-built structures; make costs transactional.
+4. Make the bridge traversable with tested ramps and collision.
+5. Add automated UI size/safe-area checks and inspect screenshots at multiple landscape aspect ratios.
+6. Add audio buses, distinct interaction feedback and user volume controls.
+7. Profile a release build on physical Android hardware; record frame-time, memory, thermal and battery measurements before adding more world density.
+
+## Reporting rules
+
+- Separate headless validation, emulator validation and physical-device validation.
+- Report exact build/run IDs and the evidence inspected.
+- A release workflow can pass while a screenshot is blank; inspect the screenshot and logcat.
+- Never claim broad Android compatibility from one emulator ABI.
+- Keep asset provenance and license records current.
+- Treat the game as an evolving playable prototype/alpha until the complete vertical slice passes the release gates above.
