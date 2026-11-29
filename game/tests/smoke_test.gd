@@ -82,6 +82,7 @@ func _run() -> void:
 		if terrain_collision != null and terrain_collision.shape is HeightMapShape3D:
 			var terrain_heightmap: HeightMapShape3D = terrain_collision.shape as HeightMapShape3D
 			var collider_heights: PackedFloat32Array = terrain_heightmap.map_data
+			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / 104.0
 			if terrain_heightmap.map_width != 105 or terrain_heightmap.map_depth != 105:
 				failures.append("terrain collision heightmap dimensions do not match the rendered grid")
 			if collider_heights.size() != terrain_vertices.size():
@@ -115,7 +116,6 @@ func _run() -> void:
 						maximum_coordinate_mapped_delta = maxf(maximum_coordinate_mapped_delta, absf(collider_heights[mapped_index] - vertex.y))
 				if maximum_direct_delta > 0.0001 or maximum_coordinate_mapped_delta > 0.0001 or maximum_grid_position_error > 0.0001:
 					failures.append("terrain parity diagnostics direct=%.5f mapped=%.5f grid_position=%.5f reverse_x=%.5f reverse_z=%.5f reverse_both=%.5f" % [maximum_direct_delta, maximum_coordinate_mapped_delta, maximum_grid_position_error, maximum_reverse_x_delta, maximum_reverse_z_delta, maximum_reverse_both_delta])
-			var expected_sample_spacing: float = (float(game.get("WORLD_RADIUS")) * 2.0) / 104.0
 			if absf(terrain_collision.scale.x - expected_sample_spacing) > 0.0001 or absf(terrain_collision.scale.z - expected_sample_spacing) > 0.0001:
 				failures.append("terrain collision sample spacing does not match the rendered grid")
 			if terrain_collision.position.length() > 0.0001:
