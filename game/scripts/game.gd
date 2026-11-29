@@ -82,6 +82,9 @@ var workbench_positions: Array[Vector3] = []
 var workbench_facings: Array[float] = []
 var survival_label: Label
 var world_time: float = 0.28
+var world_day: int = 1
+var autosave_elapsed: float = 0.0
+const AUTOSAVE_INTERVAL_SECONDS: float = 60.0
 var joystick_vector: Vector2 = Vector2.ZERO
 var active_joystick_touch: int = -1
 var active_look_touch: int = -1
@@ -160,25 +163,16 @@ func _ready() -> void:
 		RenderingServer.get_current_rendering_method(),
 		RenderingServer.get_current_rendering_driver_name()
 	])
+	call_deferred("_schedule_render_probe")
 
 func _process(delta: float) -> void:
 	if is_paused:
 		return
-	if not render_probe_reported:
-		render_probe_elapsed += delta
-		if render_probe_elapsed >= 2.0:
-			var active_camera: Camera3D = get_viewport().get_camera_3d()
-			var has_player: bool = is_instance_valid(player)
-			var has_hud: bool = is_instance_valid(hud) and hud.is_visible_in_tree()
-			print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d" % [
-				Engine.get_frames_drawn(),
-				str(active_camera == camera and is_instance_valid(camera)),
-				str(has_player),
-				str(has_hud),
-				world_root.get_child_count() if is_instance_valid(world_root) else 0
-			])
-			render_probe_reported = true
-	world_time = fposmod(world_time + delta / DAY_LENGTH_SECONDS, 1.0)
+	_advance_world_clock(delta)
+	autosave_elapsed += delta
+	if autosave_elapsed >= AUTOSAVE_INTERVAL_SECONDS:
+		autosave_elapsed = 0.0
+		_save_game()
 	_update_day_cycle()
 	_update_survival(delta)
 	_update_resource_regrowth(delta)
@@ -191,6 +185,40 @@ func _process(delta: float) -> void:
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
 			message_label.text = ""
 	_update_target_hint()
+
+
+func _advance_world_clock(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	var total_time: float = world_time + delta / DAY_LENGTH_SECONDS
+	var completed_days: int = int(floorf(total_time))
+	if completed_days > 0:
+		world_day += completed_days
+	world_time = fposmod(total_time, 1.0)
+
+
+func _schedule_render_probe() -> void:
+	# A SceneTreeTimer with process_always=true also fires if gameplay is paused
+	# during Android's immersive-mode handoff; the probe must not depend on _process.
+	await get_tree().create_timer(3.0, true, false, true).timeout
+	if not is_inside_tree():
+		return
+	var active_camera: Camera3D = get_viewport().get_camera_3d()
+	var has_player: bool = is_instance_valid(player)
+	var has_hud: bool = is_instance_valid(hud) and hud.is_visible_in_tree()
+	var camera_distance: float = camera_pivot.global_position.distance_to(camera.global_position) if is_instance_valid(camera_pivot) and is_instance_valid(camera) else -1.0
+	print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d tree_paused=%s camera_distance=%.2f player_position=%s camera_position=%s" % [
+		Engine.get_frames_drawn(),
+		str(active_camera == camera and is_instance_valid(camera)),
+		str(has_player),
+		str(has_hud),
+		world_root.get_child_count() if is_instance_valid(world_root) else 0,
+		str(get_tree().paused),
+		camera_distance,
+		str(player.global_position) if has_player else "missing",
+		str(camera.global_position) if is_instance_valid(camera) else "missing"
+	])
+	render_probe_reported = true
 
 func _physics_process(delta: float) -> void:
 	if is_paused or not is_instance_valid(player):
@@ -2408,7 +2436,7 @@ func _update_day_cycle() -> void:
 			phase = "DUSK"
 		elif world_time >= 0.62:
 			phase = "NIGHT"
-		day_label.text = "DAY 01  •  " + phase
+		day_label.text = "DAY %02d  •  %s" % [world_day, phase]
 
 func _set_message(text_value: String, seconds: float = 2.5) -> void:
 	if is_instance_valid(message_label):
@@ -2432,13 +2460,14 @@ func _save_game() -> void:
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 6,
+		"version": 7,
 		"world_generation_version": WORLD_GENERATION_VERSION,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
 		"survival": {"hunger": hunger, "thirst": thirst, "health": health, "stamina": stamina},
 		"world_time": world_time,
+		"world_day": world_day,
 		"harvested": harvested_ids.duplicate(),
 		"campfires": campfires,
 		"shelters": shelters,
@@ -2457,14 +2486,15 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 6:
+	if version < 1 or version > 7:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
 	if saved_inventory is Dictionary:
 		for key in saved_inventory:
 			inventory[str(key)] = int(saved_inventory[key])
-	world_time = float(data.get("world_time", world_time))
+	world_time = fposmod(float(data.get("world_time", world_time)), 1.0)
+	world_day = maxi(1, int(data.get("world_day", 1)))
 	var survival: Variant = data.get("survival", {})
 	if survival is Dictionary:
 		hunger = clampf(float(survival.get("hunger", hunger)), 0.0, 100.0)
@@ -2549,5 +2579,11 @@ func _load_game() -> void:
 		_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inventory_open:
-		_toggle_inventory()
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_instance_valid(player):
+			_save_game()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_inventory_open:
+			_toggle_inventory()
+		elif is_instance_valid(player):
+			_save_game()

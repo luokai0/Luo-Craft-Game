@@ -52,6 +52,20 @@ func _run() -> void:
 		failures.append("player spawn is not grounded at the terrain surface")
 	if not spawned_player.is_on_floor():
 		failures.append("player did not establish floor contact with ValleyTerrain after 30 physics frames")
+	# World time must advance the persistent day counter, including multi-day catch-up.
+	var original_day: int = int(game.get("world_day"))
+	var original_time: float = float(game.get("world_time"))
+	game.set("world_day", 8)
+	game.set("world_time", 0.95)
+	game.call("_advance_world_clock", float(game.get("DAY_LENGTH_SECONDS")) * 1.2)
+	if int(game.get("world_day")) != 10:
+		failures.append("world day counter did not advance across multiple completed day cycles")
+	if absf(float(game.get("world_time")) - 0.15) > 0.001:
+		failures.append("world clock did not preserve the fractional time after rollover")
+	game.set("world_day", original_day)
+	game.set("world_time", original_time)
+	game.call("_update_day_cycle")
+
 	var ground_query := PhysicsRayQueryParameters3D.create(
 		Vector3(0.0, spawn_height + 4.0, 0.0),
 		Vector3(0.0, spawn_height - 4.0, 0.0),
