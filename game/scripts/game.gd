@@ -1,7 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
-const WORLD_GENERATION_VERSION: int = 6
+const WORLD_GENERATION_VERSION: int = 7
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
@@ -17,6 +17,9 @@ const FOREST_CLUSTER_CENTERS: Array[Vector2] = [
 	Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
 	Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
 ]
+const FOREST_CLUSTER_TREE_COUNTS: Array[int] = [11, 9, 10, 10, 9, 11]
+const FOREST_CLUSTER_RADII: Array[float] = [18.0, 16.5, 19.0, 19.0, 16.5, 18.0]
+const FOREST_CLUSTER_CONIFER_CHANCES: Array[float] = [0.14, 0.10, 0.18, 0.70, 0.58, 0.66]
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_sampler: RefCounted
@@ -24,6 +27,8 @@ var trail_points: Array[Vector2] = []
 var trail_surface_points: Array[Vector2] = []
 var meadow_candidate_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
+var forest_tree_cluster_indices: Array[int] = []
+var forest_cluster_tree_counts: Array[int] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
 var broadleaf_tree_models: Array[PackedScene] = []
@@ -1289,19 +1294,25 @@ func _create_whispering_stone_circle(location: Vector2) -> void:
 	# second scene-wide point light on low-limit GLES3 devices.
 
 func _scatter_resources() -> void:
-	# Placement streams are independent: changing grass, flowers or trees must
-	# never reshuffle ridge stones or riverbank resource plants.
-	var tree_placement_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	tree_placement_rng.seed = WORLD_SEED + 1009
+	# Each forest pocket owns its own stream and target population. A change in
+	# one cluster cannot shift another cluster, ridge rocks or river plants.
+	forest_tree_points.clear()
+	forest_tree_cluster_indices.clear()
+	forest_cluster_tree_counts.clear()
+	for cluster_index in range(FOREST_CLUSTER_CENTERS.size()):
+		forest_cluster_tree_counts.append(0)
 	var rock_placement_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rock_placement_rng.seed = WORLD_SEED + 2017
 	var plant_placement_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	plant_placement_rng.seed = WORLD_SEED + 3011
 	var id_counter: int = 0
-	for i in range(60):
-		var point: Vector2 = _random_forest_point(tree_placement_rng)
-		id_counter += 1
-		_create_tree(point.x, point.y, "tree_%03d" % id_counter)
+	for cluster_index in range(FOREST_CLUSTER_CENTERS.size()):
+		var cluster_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		cluster_rng.seed = WORLD_SEED + 1009 + cluster_index * 101
+		for tree_index in range(FOREST_CLUSTER_TREE_COUNTS[cluster_index]):
+			var point: Vector2 = _random_forest_point(cluster_rng, cluster_index)
+			id_counter += 1
+			_create_tree(point.x, point.y, "tree_%03d" % id_counter, cluster_index)
 	for i in range(34):
 		var point: Vector2 = _random_ridge_point(rock_placement_rng)
 		id_counter += 1
@@ -1417,18 +1428,15 @@ func _random_world_point(min_distance: float, max_distance: float, source_rng: R
 	return Vector2(-62.0, 62.0)
 
 
-func _random_forest_point(source_rng: RandomNumberGenerator = null) -> Vector2:
-	var point_rng: RandomNumberGenerator = rng if source_rng == null else source_rng
-	for attempt in range(70):
-		var center: Vector2 = FOREST_CLUSTER_CENTERS[point_rng.randi_range(0, FOREST_CLUSTER_CENTERS.size() - 1)]
+func _random_forest_point(source_rng: RandomNumberGenerator, cluster_index: int) -> Vector2:
+	var point_rng: RandomNumberGenerator = source_rng
+	var center: Vector2 = FOREST_CLUSTER_CENTERS[cluster_index]
+	var cluster_radius: float = FOREST_CLUSTER_RADII[cluster_index]
+	for attempt in range(140):
 		var angle: float = point_rng.randf_range(0.0, TAU)
-		var radius: float = sqrt(point_rng.randf()) * 19.0
+		var radius: float = sqrt(point_rng.randf()) * cluster_radius
 		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
-		if point.length() > 82.0 or absf(point.x - _river_center(point.y)) < 9.0 or _distance_to_trail(point) < 4.0:
-			continue
-		if point.distance_to(Vector2(48.0, -49.0)) < 12.0 or point.distance_to(Vector2(-43.0, 34.0)) < 10.0:
-			continue
-		if terrain_sampler.slope_at(point.x, point.y) > 0.56:
+		if not _is_forest_detail_point_valid(point, 4.0, 0.56):
 			continue
 		var overlaps_tree: bool = false
 		for existing in forest_tree_points:
@@ -1438,21 +1446,31 @@ func _random_forest_point(source_rng: RandomNumberGenerator = null) -> Vector2:
 		if overlaps_tree:
 			continue
 		forest_tree_points.append(point)
+		forest_tree_cluster_indices.append(cluster_index)
+		forest_cluster_tree_counts[cluster_index] += 1
 		return point
-	for attempt in range(90):
-		var fallback: Vector2 = _random_world_point(20.0, 78.0, point_rng)
-		if terrain_sampler.slope_at(fallback.x, fallback.y) > 0.56:
-			continue
-		var overlaps_fallback: bool = false
-		for existing in forest_tree_points:
-			if fallback.distance_to(existing) < 4.8:
-				overlaps_fallback = true
-				break
-		if not overlaps_fallback:
+	# Deterministic fallback candidates remain inside the owning forest pocket.
+	for ring_radius in [8.0, 12.0, 15.0, 17.0]:
+		for direction_index in range(16):
+			var angle: float = TAU * float(direction_index) / 16.0
+			var fallback: Vector2 = center + Vector2(cos(angle), sin(angle)) * minf(ring_radius, cluster_radius)
+			if not _is_forest_detail_point_valid(fallback, 4.0, 0.56):
+				continue
+			var overlaps_fallback: bool = false
+			for existing in forest_tree_points:
+				if fallback.distance_to(existing) < 4.8:
+					overlaps_fallback = true
+					break
+			if overlaps_fallback:
+				continue
 			forest_tree_points.append(fallback)
+			forest_tree_cluster_indices.append(cluster_index)
+			forest_cluster_tree_counts[cluster_index] += 1
 			return fallback
-	var safe_fallback: Vector2 = Vector2(-62.0, 62.0)
+	var safe_fallback: Vector2 = center + Vector2(cluster_radius * 0.72, 0.0)
 	forest_tree_points.append(safe_fallback)
+	forest_tree_cluster_indices.append(cluster_index)
+	forest_cluster_tree_counts[cluster_index] += 1
 	return safe_fallback
 
 
@@ -1529,13 +1547,14 @@ func _random_plant_point(source_rng: RandomNumberGenerator = null) -> Vector2:
 				return fallback
 	return Vector2(_river_center(0.0) + 6.0, 0.0)
 
-func _create_tree(x: float, z: float, world_id: String) -> void:
+func _create_tree(x: float, z: float, world_id: String, cluster_index: int = -1) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = world_id
 	body.position = Vector3(x, _height_at(x, z), z)
 	body.set_meta("world_id", world_id)
 	body.set_meta("resource_type", "wood")
 	body.set_meta("resource_amount", 3)
+	body.set_meta("forest_cluster_index", cluster_index)
 	body.add_to_group("harvestable")
 	var collision: CollisionShape3D = CollisionShape3D.new()
 	var shape: CapsuleShape3D = CapsuleShape3D.new()
@@ -1548,8 +1567,9 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
 	body.rotation.y = tree_rng.randf_range(0.0, TAU)
-	var pine_chance: float = 0.58 if x > 0.0 else 0.16
+	var pine_chance: float = FOREST_CLUSTER_CONIFER_CHANCES[cluster_index] if cluster_index >= 0 and cluster_index < FOREST_CLUSTER_CONIFER_CHANCES.size() else (0.58 if x > 0.0 else 0.16)
 	var use_conifer: bool = tree_rng.randf() < pine_chance
+	body.set_meta("tree_species", "conifer" if use_conifer else "broadleaf")
 	var model_list: Array[PackedScene] = conifer_tree_models if use_conifer else broadleaf_tree_models
 	if not model_list.is_empty():
 		var model_scene: PackedScene = model_list[tree_rng.randi_range(0, model_list.size() - 1)]

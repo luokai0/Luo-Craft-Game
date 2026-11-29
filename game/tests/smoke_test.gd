@@ -506,8 +506,43 @@ func _run() -> void:
 				failures.append("forest fern escaped its damp understory habitat")
 				break
 	var tree_points: Array = game.get("forest_tree_points")
-	if tree_points.size() < 50:
-		failures.append("clustered forest placement is incomplete")
+	if tree_points.size() != 60:
+		failures.append("clustered forest placement must preserve all 60 resource trees")
+	var tree_cluster_indices: Array = game.get("forest_tree_cluster_indices") as Array
+	var tree_cluster_counts: Array = game.get("forest_cluster_tree_counts") as Array
+	if tree_cluster_indices.size() != 60 or tree_cluster_counts.size() != 6:
+		failures.append("forest cluster placement diagnostics are incomplete")
+	else:
+		var total_cluster_trees: int = 0
+		for cluster_count_value in tree_cluster_counts:
+			var cluster_count: int = int(cluster_count_value)
+			total_cluster_trees += cluster_count
+			if cluster_count < 8 or cluster_count > 12:
+				failures.append("forest pocket population is unbalanced: %d trees" % cluster_count)
+		if total_cluster_trees != 60:
+			failures.append("forest pocket populations do not sum to 60 trees")
+		var resource_map: Dictionary = game.get("resource_nodes") as Dictionary
+		var western_broadleaf_counts: Array[int] = [0, 0, 0]
+		var eastern_conifer_counts: Array[int] = [0, 0, 0]
+		for tree_index in range(60):
+			var tree_id: String = "tree_%03d" % (tree_index + 1)
+			var tree_node: Node = resource_map.get(tree_id) as Node
+			if tree_node == null:
+				failures.append("stable forest resource ID is missing: %s" % tree_id)
+				continue
+			var cluster_index: int = int(tree_node.get_meta("forest_cluster_index", -1))
+			var species: String = str(tree_node.get_meta("tree_species", ""))
+			if cluster_index < 0 or cluster_index >= 6:
+				failures.append("tree was not assigned to a forest pocket")
+			elif cluster_index < 3 and species == "broadleaf":
+				western_broadleaf_counts[cluster_index] += 1
+			elif cluster_index >= 3 and species == "conifer":
+				eastern_conifer_counts[cluster_index - 3] += 1
+		for cluster_index in range(3):
+			if western_broadleaf_counts[cluster_index] < 6:
+				failures.append("western forest pocket lost its broadleaf identity")
+			if eastern_conifer_counts[cluster_index] < 4:
+				failures.append("eastern forest pocket lost its conifer identity")
 	var forest_spacing_is_valid: bool = true
 	for i in range(tree_points.size()):
 		var point_a: Vector2 = tree_points[i]
@@ -695,7 +730,7 @@ func _run() -> void:
 		failures.append("version 7 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
-	if int(save_data.get("world_generation_version", 0)) != 6:
+	if int(save_data.get("world_generation_version", 0)) != 7:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

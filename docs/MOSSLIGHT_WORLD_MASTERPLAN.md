@@ -716,3 +716,14 @@ These are implementation choices, not claims of physical-device performance. The
 
 
 **Meadow generation performance refinement:** the valid meadow mask is sampled once into a deterministic, minimum-spaced candidate pool (up to 720 points). Grass samples from that pool with replacement; flower drifts select unique pool entries. This avoids repeatedly evaluating trail distance, slope and forest influence for every individual instance while keeping biome validation and placement deterministic.
+
+
+### 11.10 Authored forest-pocket populations and species identity
+
+- Give each of the six existing forest pockets its own deterministic placement stream, radius, target tree population and dominant-species probability.
+- Keep the current west/east ecological contrast: western pockets remain broadleaf-dominant; eastern pockets remain conifer-dominant, with controlled minority species for natural variation.
+- Use balanced but non-identical pocket populations (60 trees total) instead of choosing a random cluster for every tree. Adding trees to one pocket must not reshuffle the other five.
+- Keep the existing 4.8-unit minimum tree spacing, trail/river/landmark clearances and slope gate. Fallback placements must remain inside their owning pocket.
+- Persist cluster index and species as node metadata for diagnostics. Keep resource IDs in their existing tree_001–tree_060 sequence.
+- Increment world generation version to 7 because the persistent tree layout changes; the save migration continues to preserve player inventory, survival state and built structures.
+- Add tests for all six pockets, balanced counts, stable IDs and the intended broadleaf/conifer dominance.
