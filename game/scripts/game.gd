@@ -428,9 +428,13 @@ func _create_terrain() -> void:
 	terrain_visual.material_override = grass_material
 	terrain_body.add_child(terrain_visual)
 	var terrain_collision: CollisionShape3D = CollisionShape3D.new()
+	terrain_collision.name = "TerrainCollision"
 	terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+	terrain_collision.disabled = false
 	terrain_body.add_child(terrain_collision)
 	world_root.add_child(terrain_body)
+	if terrain_collision.shape == null:
+		push_error("VALLEY_TERRAIN_COLLISION_SHAPE_CREATION_FAILED")
 
 func _terrain_color(x: float, z: float, elevation: float) -> Color:
 	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
