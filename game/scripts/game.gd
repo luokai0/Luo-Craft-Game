@@ -154,6 +154,10 @@ func _ready() -> void:
 	_load_game()
 	_update_inventory_text()
 	_set_message("Mosslight Valley — gather, craft, and make this place yours.", 5.0)
+	print("AETHERWILD_GAMEPLAY_READY renderer=%s driver=%s" % [
+		RenderingServer.get_current_rendering_method(),
+		RenderingServer.get_current_rendering_driver_name()
+	])
 
 func _process(delta: float) -> void:
 	if is_paused:

@@ -41,7 +41,22 @@ for attempt in $(seq 1 45); do
   sleep 1
 done
 
-sleep 5
+# Wait for the game scene to finish constructing; a live Android process alone is not readiness.
+ready=0
+for attempt in $(seq 1 60); do
+  if adb logcat -d | grep -Fq "AETHERWILD_GAMEPLAY_READY"; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
+  echo "::error::Aetherwild did not report gameplay readiness within 60 seconds."
+  exit 1
+fi
+
+sleep 3
 adb logcat -b all -v threadtime -d > game/build/android-emulator-logcat.txt
 adb shell dumpsys package com.luoscreations.luocraftgame > game/build/android-package-dump.txt || true
 adb shell dumpsys activity activities > game/build/android-activities.txt || true
@@ -63,6 +78,7 @@ fi
 grep -E "mResumedActivity|topResumedActivity" game/build/android-activities.txt
 grep -Fq "SCREEN_ORIENTATION_LANDSCAPE" game/build/android-activities.txt || { echo "::error::Android activity did not request landscape orientation."; exit 1; }
 test -s game/build/android-emulator-screenshot.png || { echo "::error::Android emulator screenshot was not captured."; exit 1; }
+grep -F "AETHERWILD_GAMEPLAY_READY renderer=mobile driver=vulkan" game/build/android-emulator-logcat.txt || { echo "::error::Android did not use the expected Mobile/Vulkan renderer."; exit 1; }
 if grep -E "Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS|SceneShaderGLES3: Program linking failed|CanvasShaderGLES3: Program linking failed|SkyShaderGLES3: Program linking failed" game/build/android-emulator-logcat.txt; then
   echo "::error::Android GLES shader compilation failed; the gameplay frame cannot be trusted."
   exit 1

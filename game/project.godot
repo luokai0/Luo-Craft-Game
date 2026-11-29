@@ -18,7 +18,10 @@ window/handheld/orientation=0
 [rendering]
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+# Prefer Vulkan Mobile on Android 9+; Godot can fall back to Compatibility on devices
+# without a usable RenderingDevice backend (including older Android hardware).
+renderer/rendering_method.mobile="mobile"
+rendering_device/fallback_to_opengl3=true
 limits/opengl/max_lights_per_object=2
 limits/opengl/max_renderable_lights=8
 textures/default_filters/use_nearest_mipmap_filter=false
