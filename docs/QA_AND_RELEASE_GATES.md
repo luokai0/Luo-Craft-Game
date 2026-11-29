@@ -38,7 +38,7 @@ Keep the existing Aetherwild: The Living Frontier direction. QA fixes should pre
 
 ### Open verification items
 
-- The Android 15 emulator uses Google SwiftShader. Builds 59 and 60 launched but captured a uniform clear-colour frame while logging GLES3 uniform-limit failures (261 fragment uniform vectors). Lowering Compatibility light budgets did not resolve it. The current experiment selects Mobile/Vulkan on Android 9+ while retaining Compatibility fallback for older devices; it must prove the runtime renderer, clean logs and a real gameplay screenshot. Do not infer success from process survival.
+- The Android 15 emulator uses Google SwiftShader. Builds 59 and 60 launched but captured a uniform clear-colour frame while logging GLES3 uniform-limit failures (261 fragment uniform vectors). Build 59's release asset is diagnostic only and must not be treated as a playable build. Lowering Compatibility light budgets did not resolve the issue. The current experiment selects Mobile/Vulkan on Android 9+ while retaining Compatibility fallback for older devices; it must prove the runtime renderer, clean logs and a real gameplay screenshot. Do not infer success from process survival.
 - The user's Poco X3 NFC / Adreno 618 still requires a physical-device install and play session. Emulator success is not a substitute.
 - The game currently has manual/checkpoint saves but needs a dedicated, throttled autosave path and app-pause/close persistence.
 - Placed shelter, workbench and campfire need physical collision and safe placement validation; visuals alone are not enough.
