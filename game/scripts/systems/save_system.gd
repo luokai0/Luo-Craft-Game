@@ -38,7 +38,14 @@ static func load_with_backup(path: String) -> Dictionary:
 		if parse_error != OK:
 			continue
 		var parsed: Variant = parser.data
-		if parsed is Dictionary and parsed.has("version"):
-			parsed["version"] = int(parsed["version"])
-			return parsed
+		if not parsed is Dictionary or not parsed.has("version"):
+			continue
+		var raw_version: Variant = parsed.get("version")
+		if not raw_version is int and not raw_version is float:
+			continue
+		var numeric_version: float = float(raw_version)
+		if not is_finite(numeric_version) or numeric_version < 1.0 or numeric_version != floorf(numeric_version):
+			continue
+		parsed["version"] = int(numeric_version)
+		return parsed
 	return {}
