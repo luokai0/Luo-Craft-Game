@@ -13,6 +13,10 @@ const WORLD_RADIUS: float = 92.0
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_noise: FastNoiseLite = FastNoiseLite.new()
+var detail_noise: FastNoiseLite = FastNoiseLite.new()
+var ridge_noise: FastNoiseLite = FastNoiseLite.new()
+var moisture_noise: FastNoiseLite = FastNoiseLite.new()
+var trail_points: Array[Vector2] = []
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: SpringArm3D
@@ -82,6 +86,8 @@ var deer_material: StandardMaterial3D
 var deer_light_material: StandardMaterial3D
 var deer_dark_material: StandardMaterial3D
 var water_material: StandardMaterial3D
+var trail_material: StandardMaterial3D
+var shore_material: StandardMaterial3D
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
 
@@ -91,11 +97,30 @@ func _ready() -> void:
 	rng.seed = WORLD_SEED
 	terrain_noise.seed = WORLD_SEED
 	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	terrain_noise.frequency = 0.018
+	terrain_noise.frequency = 0.012
+	terrain_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	terrain_noise.fractal_octaves = 4
+	terrain_noise.fractal_lacunarity = 2.0
+	terrain_noise.fractal_gain = 0.48
+	detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	detail_noise.frequency = 0.072
+	detail_noise.seed = WORLD_SEED + 101
+	ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	ridge_noise.frequency = 0.010
+	ridge_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	ridge_noise.fractal_octaves = 3
+	ridge_noise.fractal_gain = 0.52
+	ridge_noise.seed = WORLD_SEED + 211
+	moisture_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	moisture_noise.frequency = 0.008
+	moisture_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	moisture_noise.fractal_octaves = 3
+	moisture_noise.seed = WORLD_SEED + 307
 	_create_materials()
 	_create_world_environment()
 	_create_terrain()
 	_create_river()
+	_create_world_landmarks()
 	_scatter_resources()
 	_scatter_ground_details()
 	_scatter_wildflowers()
@@ -217,6 +242,9 @@ func _create_materials() -> void:
 	deer_dark_material = _material(Color(0.17, 0.12, 0.09), 0.9)
 	water_material = _material(Color(0.12, 0.39, 0.48, 0.78), 0.25)
 	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	trail_material = _material(Color(0.25, 0.22, 0.16), 0.98)
+	shore_material = _material(Color.WHITE, 0.94)
+	shore_material.vertex_color_use_as_albedo = true
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
 	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
 	flame_material.emission_enabled = true
@@ -260,16 +288,33 @@ func _create_world_environment() -> void:
 	sun.directional_shadow_max_distance = 58.0
 	add_child(sun)
 
+func _river_center(z: float) -> float:
+	return 20.0 + sin(z * 0.028) * 3.1 + sin(z * 0.071) * 0.85
+
+
+func _smooth_range(edge_a: float, edge_b: float, value: float) -> float:
+	var t: float = clampf((value - edge_a) / maxf(0.001, edge_b - edge_a), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
 func _height_at(x: float, z: float) -> float:
-	var broad: float = terrain_noise.get_noise_2d(x, z) * 4.2
-	var detail: float = sin(x * 0.075) * cos(z * 0.061) * 0.55
-	var valley: float = -absf(x - 20.0) * 0.012
-	return broad + detail + valley
+	# Broad valley basin, independent ridge field and a small high-frequency detail layer.
+	var distance_from_basin: float = Vector2(x - 8.0, z).length()
+	var basin: float = -1.35 * (1.0 - clampf(distance_from_basin / 84.0, 0.0, 1.0))
+	var broad: float = terrain_noise.get_noise_2d(x, z) * 3.25
+	var detail: float = detail_noise.get_noise_2d(x, z) * 0.34
+	var ridge_signal: float = 1.0 - absf(ridge_noise.get_noise_2d(x, z))
+	var ridge_mask: float = _smooth_range(34.0, 88.0, distance_from_basin)
+	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
+	# Carve a shallow channel into the heightfield so the water belongs to the landform.
+	var river_distance: float = absf(x - _river_center(z))
+	var channel: float = -0.92 * (1.0 - _smooth_range(3.4, 8.2, river_distance))
+	return basin + broad + detail + ridges + channel
 
 func _create_terrain() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments: int = 84
+	var segments: int = 104
 	var extent: float = WORLD_RADIUS
 	var step: float = extent * 2.0 / float(segments)
 	for z in range(segments):
@@ -310,25 +355,32 @@ func _create_terrain() -> void:
 	world_root.add_child(terrain_body)
 
 func _terrain_color(x: float, z: float, elevation: float) -> Color:
-	var variation: float = terrain_noise.get_noise_2d(x * 1.7, z * 1.7)
-	var meadow: Color = Color(0.15, 0.27, 0.17).lerp(Color(0.31, 0.42, 0.24), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
-	var stone_blend: float = clampf((elevation - 2.8) / 4.5, 0.0, 0.78)
-	return meadow.lerp(Color(0.39, 0.39, 0.34), stone_blend)
+	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
+	var moisture: float = moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var meadow: Color = Color(0.13, 0.23, 0.15).lerp(Color(0.30, 0.40, 0.23), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
+	var damp_moss: Color = Color(0.10, 0.22, 0.17)
+	var ground: Color = meadow.lerp(damp_moss, moisture * 0.34)
+	var river_distance: float = absf(x - _river_center(z))
+	var bank_blend: float = (1.0 - _smooth_range(3.8, 8.5, river_distance)) * 0.42
+	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)
+	var stone_blend: float = clampf((elevation - 2.5) / 5.0, 0.0, 0.78)
+	return ground.lerp(Color(0.39, 0.40, 0.38), stone_blend)
 
 func _create_river() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments: int = 96
+	var segments: int = 128
 	for i in range(segments):
 		var z0: float = -88.0 + float(i) * (176.0 / float(segments))
 		var z1: float = z0 + 176.0 / float(segments)
-		var center0: float = 20.0 + sin(z0 * 0.035) * 1.25
-		var center1: float = 20.0 + sin(z1 * 0.035) * 1.25
-		var half_width: float = 2.9 + sin(z0 * 0.021) * 0.18
-		var a: Vector3 = Vector3(center0 - half_width, _height_at(center0 - half_width, z0) + 0.14, z0)
-		var b: Vector3 = Vector3(center0 + half_width, _height_at(center0 + half_width, z0) + 0.14, z0)
-		var c: Vector3 = Vector3(center1 - half_width, _height_at(center1 - half_width, z1) + 0.14, z1)
-		var d: Vector3 = Vector3(center1 + half_width, _height_at(center1 + half_width, z1) + 0.14, z1)
+		var center0: float = _river_center(z0)
+		var center1: float = _river_center(z1)
+		var half_width0: float = 3.35 + sin(z0 * 0.031) * 0.32
+		var half_width1: float = 3.35 + sin(z1 * 0.031) * 0.32
+		var a: Vector3 = Vector3(center0 - half_width0, _height_at(center0 - half_width0, z0) + 0.62, z0)
+		var b: Vector3 = Vector3(center0 + half_width0, _height_at(center0 + half_width0, z0) + 0.62, z0)
+		var c: Vector3 = Vector3(center1 - half_width1, _height_at(center1 - half_width1, z1) + 0.62, z1)
+		var d: Vector3 = Vector3(center1 + half_width1, _height_at(center1 + half_width1, z1) + 0.62, z1)
 		surface.add_vertex(a)
 		surface.add_vertex(c)
 		surface.add_vertex(b)
@@ -392,32 +444,273 @@ func _scatter_wildflowers() -> void:
 	wildflower_instances.material_override = bloom_material
 	world_root.add_child(wildflower_instances)
 
+
+func _create_world_landmarks() -> void:
+	trail_points = [
+		Vector2(0.0, 0.0), Vector2(6.0, -5.0), Vector2(12.0, -12.0),
+		Vector2(17.0, -19.0), Vector2(_river_center(-26.0), -26.0),
+		Vector2(29.0, -34.0), Vector2(39.0, -42.0), Vector2(48.0, -49.0)
+	]
+	_create_trail()
+	_create_bridge(-26.0)
+	_create_wayfinder_shrine(Vector2(48.0, -49.0))
+	_create_riverbank_details()
+
+
+func _create_trail() -> void:
+	var surface: SurfaceTool = SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_width: float = 1.28
+	for segment_index in range(trail_points.size() - 1):
+		var start: Vector2 = trail_points[segment_index]
+		var finish: Vector2 = trail_points[segment_index + 1]
+		var direction: Vector2 = (finish - start).normalized()
+		var side: Vector2 = Vector2(-direction.y, direction.x)
+		for step_index in range(10):
+			var t0: float = float(step_index) / 10.0
+			var t1: float = float(step_index + 1) / 10.0
+			var p0: Vector2 = start.lerp(finish, t0)
+			var p1: Vector2 = start.lerp(finish, t1)
+			var left0: Vector3 = Vector3(p0.x + side.x * half_width, _height_at(p0.x + side.x * half_width, p0.y + side.y * half_width) + 0.045, p0.y + side.y * half_width)
+			var right0: Vector3 = Vector3(p0.x - side.x * half_width, _height_at(p0.x - side.x * half_width, p0.y - side.y * half_width) + 0.045, p0.y - side.y * half_width)
+			var left1: Vector3 = Vector3(p1.x + side.x * half_width, _height_at(p1.x + side.x * half_width, p1.y + side.y * half_width) + 0.045, p1.y + side.y * half_width)
+			var right1: Vector3 = Vector3(p1.x - side.x * half_width, _height_at(p1.x - side.x * half_width, p1.y - side.y * half_width) + 0.045, p1.y - side.y * half_width)
+			surface.set_color(Color(0.31, 0.27, 0.19))
+			surface.add_vertex(left0)
+			surface.add_vertex(left1)
+			surface.add_vertex(right0)
+			surface.add_vertex(right0)
+			surface.add_vertex(left1)
+			surface.add_vertex(right1)
+	surface.generate_normals()
+	var trail: MeshInstance3D = MeshInstance3D.new()
+	trail.name = "MosslightTrail"
+	trail.mesh = surface.commit()
+	trail.material_override = trail_material
+	world_root.add_child(trail)
+
+
+func _create_bridge(z: float) -> void:
+	var center_x: float = _river_center(z)
+	var bridge: StaticBody3D = StaticBody3D.new()
+	bridge.name = "OldTimberBridge"
+	bridge.position = Vector3(center_x, _height_at(center_x, z) + 1.10, z)
+	bridge.collision_layer = 1
+	bridge.collision_mask = 1
+	var deck_mesh: BoxMesh = BoxMesh.new()
+	deck_mesh.size = Vector3(9.2, 0.24, 2.65)
+	var deck: MeshInstance3D = MeshInstance3D.new()
+	deck.name = "WeatheredDeck"
+	deck.mesh = deck_mesh
+	deck.material_override = trunk_material
+	bridge.add_child(deck)
+	var deck_collision: CollisionShape3D = CollisionShape3D.new()
+	var deck_shape: BoxShape3D = BoxShape3D.new()
+	deck_shape.size = deck_mesh.size
+	deck_collision.shape = deck_shape
+	bridge.add_child(deck_collision)
+	for side_index in range(2):
+		var side_z: float = -1.05 if side_index == 0 else 1.05
+		var beam_mesh: BoxMesh = BoxMesh.new()
+		beam_mesh.size = Vector3(9.0, 0.22, 0.20)
+		var beam: MeshInstance3D = MeshInstance3D.new()
+		beam.mesh = beam_mesh
+		beam.material_override = trunk_material
+		beam.position = Vector3(0.0, 0.55, side_z)
+		bridge.add_child(beam)
+		for post_index in range(4):
+			var post_mesh: BoxMesh = BoxMesh.new()
+			post_mesh.size = Vector3(0.22, 0.86, 0.22)
+			var post: MeshInstance3D = MeshInstance3D.new()
+			post.mesh = post_mesh
+			post.material_override = trunk_material
+			post.position = Vector3(-3.75 + float(post_index) * 2.5, 0.48, side_z)
+			bridge.add_child(post)
+	world_root.add_child(bridge)
+
+
+func _create_wayfinder_shrine(location: Vector2) -> void:
+	var shrine: Node3D = Node3D.new()
+	shrine.name = "WayfinderShrine"
+	shrine.position = Vector3(location.x, _height_at(location.x, location.y), location.y)
+	world_root.add_child(shrine)
+	var foundation_mesh: BoxMesh = BoxMesh.new()
+	foundation_mesh.size = Vector3(5.4, 0.48, 3.8)
+	var foundation: MeshInstance3D = MeshInstance3D.new()
+	foundation.name = "MossyFoundation"
+	foundation.mesh = foundation_mesh
+	foundation.material_override = rock_material
+	foundation.position.y = 0.24
+	shrine.add_child(foundation)
+	for pillar_index in range(3):
+		var pillar_mesh: CylinderMesh = CylinderMesh.new()
+		pillar_mesh.top_radius = 0.34
+		pillar_mesh.bottom_radius = 0.48
+		pillar_mesh.height = 3.15
+		pillar_mesh.radial_segments = 8
+		var pillar: MeshInstance3D = MeshInstance3D.new()
+		pillar.mesh = pillar_mesh
+		pillar.material_override = rock_material
+		pillar.position = Vector3(-1.85 + float(pillar_index) * 1.85, 1.82, -0.72)
+		shrine.add_child(pillar)
+	var lintel_mesh: BoxMesh = BoxMesh.new()
+	lintel_mesh.size = Vector3(4.8, 0.56, 0.82)
+	var lintel: MeshInstance3D = MeshInstance3D.new()
+	lintel.name = "BrokenStoneLintel"
+	lintel.mesh = lintel_mesh
+	lintel.material_override = rock_material
+	lintel.position = Vector3(0.0, 3.52, -0.72)
+	shrine.add_child(lintel)
+	var marker_mesh: SphereMesh = SphereMesh.new()
+	marker_mesh.radius = 0.44
+	marker_mesh.height = 0.82
+	marker_mesh.radial_segments = 8
+	marker_mesh.rings = 5
+	var marker: MeshInstance3D = MeshInstance3D.new()
+	marker.name = "WayfinderStone"
+	marker.mesh = marker_mesh
+	marker.material_override = canopy_materials[1]
+	marker.position = Vector3(0.0, 2.35, 0.18)
+	shrine.add_child(marker)
+	var lantern_frame: MeshInstance3D = MeshInstance3D.new()
+	var frame_mesh: CylinderMesh = CylinderMesh.new()
+	frame_mesh.top_radius = 0.12
+	frame_mesh.bottom_radius = 0.12
+	frame_mesh.height = 0.58
+	frame_mesh.radial_segments = 6
+	lantern_frame.mesh = frame_mesh
+	lantern_frame.material_override = trunk_material
+	lantern_frame.position = Vector3(2.25, 2.75, 0.05)
+	shrine.add_child(lantern_frame)
+	var lantern_glow: MeshInstance3D = MeshInstance3D.new()
+	var glow_mesh: SphereMesh = SphereMesh.new()
+	glow_mesh.radius = 0.19
+	glow_mesh.height = 0.32
+	glow_mesh.radial_segments = 7
+	glow_mesh.rings = 4
+	lantern_glow.mesh = glow_mesh
+	lantern_glow.material_override = flame_material
+	lantern_glow.position = Vector3(2.25, 2.65, 0.05)
+	shrine.add_child(lantern_glow)
+	var shrine_light: OmniLight3D = OmniLight3D.new()
+	shrine_light.name = "WayfinderGlow"
+	shrine_light.light_color = Color(1.0, 0.58, 0.25)
+	shrine_light.light_energy = 0.7
+	shrine_light.omni_range = 7.5
+	shrine_light.shadow_enabled = false
+	shrine_light.position = Vector3(2.25, 2.7, 0.05)
+	shrine.add_child(shrine_light)
+
+
+func _create_riverbank_details() -> void:
+	var multi: MultiMesh = MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	var pebble: SphereMesh = SphereMesh.new()
+	pebble.radius = 0.32
+	pebble.height = 0.28
+	pebble.radial_segments = 6
+	pebble.rings = 3
+	multi.mesh = pebble
+	multi.instance_count = 112
+	for i in range(multi.instance_count):
+		var z: float = rng.randf_range(-84.0, 84.0)
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		var x: float = _river_center(z) + side * rng.randf_range(3.7, 5.7)
+		var scale_value: float = rng.randf_range(0.45, 1.45)
+		var rotation: float = rng.randf_range(0.0, TAU)
+		var basis: Basis = Basis(Vector3.UP, rotation).scaled(Vector3(scale_value * 1.4, scale_value * 0.55, scale_value))
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(x, _height_at(x, z) + 0.10, z)))
+		var tint: float = rng.randf_range(0.78, 1.08)
+		multi.set_instance_color(i, Color(0.38 * tint, 0.42 * tint, 0.41 * tint))
+	var stones: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	stones.name = "RiverbankPebbles"
+	stones.multimesh = multi
+	stones.material_override = shore_material
+	world_root.add_child(stones)
+
 func _scatter_resources() -> void:
 	var id_counter: int = 0
-	for i in range(34):
-		var point: Vector2 = _random_world_point(10.0, 80.0)
+	for i in range(60):
+		var point: Vector2 = _random_forest_point()
 		id_counter += 1
 		_create_tree(point.x, point.y, "tree_%03d" % id_counter)
-	for i in range(23):
-		var point: Vector2 = _random_world_point(8.0, 82.0)
+	for i in range(34):
+		var point: Vector2 = _random_ridge_point()
 		id_counter += 1
 		_create_rock(point.x, point.y, "rock_%03d" % id_counter)
-	for i in range(36):
-		var point: Vector2 = _random_world_point(5.0, 78.0)
+	for i in range(54):
+		var point: Vector2 = _random_plant_point()
 		id_counter += 1
 		var plant_type: String = "berries" if i % 3 == 0 else "fiber"
 		_create_plant(point.x, point.y, "plant_%03d" % id_counter, plant_type)
 
+func _distance_to_trail(point: Vector2) -> float:
+	if trail_points.size() < 2:
+		return INF
+	var nearest: float = INF
+	for i in range(trail_points.size() - 1):
+		var start: Vector2 = trail_points[i]
+		var segment: Vector2 = trail_points[i + 1] - start
+		var t: float = clampf((point - start).dot(segment) / maxf(0.001, segment.length_squared()), 0.0, 1.0)
+		nearest = minf(nearest, point.distance_to(start + segment * t))
+	return nearest
+
+
 func _random_world_point(min_distance: float, max_distance: float) -> Vector2:
-	for attempt in range(50):
+	for attempt in range(90):
 		var x: float = rng.randf_range(-max_distance, max_distance)
 		var z: float = rng.randf_range(-max_distance, max_distance)
-		if Vector2(x, z).length() < min_distance:
+		var point: Vector2 = Vector2(x, z)
+		if point.length() < min_distance or point.length() > max_distance:
 			continue
-		if absf(x - 20.0) < 5.0:
+		if absf(x - _river_center(z)) < 9.0:
 			continue
-		return Vector2(x, z)
-	return Vector2(rng.randf_range(-max_distance, max_distance), rng.randf_range(-max_distance, max_distance))
+		if _distance_to_trail(point) < 3.6:
+			continue
+		return point
+	return Vector2(-62.0, 62.0)
+
+
+func _random_forest_point() -> Vector2:
+	var centers: Array[Vector2] = [
+		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
+		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
+	]
+	for attempt in range(50):
+		var center: Vector2 = centers[rng.randi_range(0, centers.size() - 1)]
+		var angle: float = rng.randf_range(0.0, TAU)
+		var radius: float = sqrt(rng.randf()) * 19.0
+		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+		if point.length() > 82.0 or absf(point.x - _river_center(point.y)) < 9.0 or _distance_to_trail(point) < 4.0:
+			continue
+		return point
+	return _random_world_point(20.0, 78.0)
+
+
+func _random_ridge_point() -> Vector2:
+	var centers: Array[Vector2] = [Vector2(-63.0, -61.0), Vector2(63.0, -58.0), Vector2(-62.0, 60.0), Vector2(62.0, 61.0)]
+	for attempt in range(40):
+		var center: Vector2 = centers[rng.randi_range(0, centers.size() - 1)]
+		var angle: float = rng.randf_range(0.0, TAU)
+		var radius: float = sqrt(rng.randf()) * 13.0
+		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
+			continue
+		return point
+	return _random_world_point(30.0, 78.0)
+
+
+func _random_plant_point() -> Vector2:
+	for attempt in range(70):
+		var z: float = rng.randf_range(-76.0, 76.0)
+		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+		var x: float = _river_center(z) + side * rng.randf_range(5.0, 8.5)
+		var point: Vector2 = Vector2(x, z)
+		if _distance_to_trail(point) < 3.2:
+			continue
+		return point
+	return _random_world_point(8.0, 78.0)
 
 func _create_tree(x: float, z: float, world_id: String) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
@@ -443,35 +736,55 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	trunk.material_override = trunk_material
 	trunk.position.y = 1.5
 	body.add_child(trunk)
-	# A coherent broadleaf canopy family: overlapping clumps create a layered silhouette.
-	var canopy_scale: float = rng.randf_range(0.82, 1.22)
-	for cluster_index in range(5):
-		var crown: MeshInstance3D = MeshInstance3D.new()
-		crown.name = "CanopyCluster_%02d" % cluster_index
-		var crown_mesh: SphereMesh = SphereMesh.new()
-		crown_mesh.radius = rng.randf_range(0.82, 1.12)
-		crown_mesh.height = rng.randf_range(1.55, 2.15)
-		crown_mesh.radial_segments = 9
-		crown_mesh.rings = 5
-		crown.mesh = crown_mesh
-		crown.material_override = canopy_materials[rng.randi_range(0, canopy_materials.size() - 1)]
-		var angle: float = TAU * float(cluster_index) / 5.0
-		crown.position = Vector3(cos(angle) * 0.62, 3.30 + rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
-		crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
-		body.add_child(crown)
-		tree_crowns.append(crown)
-	var crown_top: MeshInstance3D = MeshInstance3D.new()
-	crown_top.name = "CanopyHeart"
-	var top_mesh: SphereMesh = SphereMesh.new()
-	top_mesh.radius = 0.96 * canopy_scale
-	top_mesh.height = 1.9 * canopy_scale
-	top_mesh.radial_segments = 9
-	top_mesh.rings = 5
-	crown_top.mesh = top_mesh
-	crown_top.material_override = canopy_materials[1]
-	crown_top.position = Vector3(0.0, 4.18 * canopy_scale, 0.0)
-	body.add_child(crown_top)
-	tree_crowns.append(crown_top)
+ 	# Each tree owns a deterministic visual stream so canopy variation cannot reshuffle world placement.
+	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
+	var canopy_scale: float = tree_rng.randf_range(0.86, 1.20)
+	if tree_rng.randf() < 0.34:
+		# Layered conifer silhouette for the colder ridge clusters.
+		for tier in range(3):
+			var crown: MeshInstance3D = MeshInstance3D.new()
+			crown.name = "PineTier_%02d" % tier
+			var cone: CylinderMesh = CylinderMesh.new()
+			cone.top_radius = 0.025
+			cone.bottom_radius = 1.18 - float(tier) * 0.19
+			cone.height = 2.45 - float(tier) * 0.22
+			cone.radial_segments = 8
+			crown.mesh = cone
+			crown.material_override = canopy_materials[tier % canopy_materials.size()]
+			crown.position.y = 2.55 + float(tier) * 0.72
+			crown.scale = Vector3(canopy_scale, canopy_scale, canopy_scale)
+			body.add_child(crown)
+			tree_crowns.append(crown)
+	else:
+		# Broadleaf crowns overlap with varied height and scale rather than forming one sphere.
+		for cluster_index in range(5):
+			var crown: MeshInstance3D = MeshInstance3D.new()
+			crown.name = "CanopyCluster_%02d" % cluster_index
+			var crown_mesh: SphereMesh = SphereMesh.new()
+			crown_mesh.radius = tree_rng.randf_range(0.82, 1.12)
+			crown_mesh.height = tree_rng.randf_range(1.55, 2.15)
+			crown_mesh.radial_segments = 8
+			crown_mesh.rings = 5
+			crown.mesh = crown_mesh
+			crown.material_override = canopy_materials[tree_rng.randi_range(0, canopy_materials.size() - 1)]
+			var angle: float = TAU * float(cluster_index) / 5.0
+			crown.position = Vector3(cos(angle) * 0.62, 3.30 + tree_rng.randf_range(-0.12, 0.42), sin(angle) * 0.62)
+			crown.scale = Vector3(canopy_scale * 0.9, canopy_scale, canopy_scale * 0.9)
+			body.add_child(crown)
+			tree_crowns.append(crown)
+		var crown_top: MeshInstance3D = MeshInstance3D.new()
+		crown_top.name = "CanopyHeart"
+		var top_mesh: SphereMesh = SphereMesh.new()
+		top_mesh.radius = 0.96 * canopy_scale
+		top_mesh.height = 1.9 * canopy_scale
+		top_mesh.radial_segments = 8
+		top_mesh.rings = 5
+		crown_top.mesh = top_mesh
+		crown_top.material_override = canopy_materials[1]
+		crown_top.position = Vector3(0.0, 4.18 * canopy_scale, 0.0)
+		body.add_child(crown_top)
+		tree_crowns.append(crown_top)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 

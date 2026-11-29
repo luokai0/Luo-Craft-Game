@@ -51,6 +51,30 @@ func _run() -> void:
 		failures.append("wildflower ground-cover family is missing")
 	if game.get_node_or_null("World/MosslightRiver") == null:
 		failures.append("river mesh is missing")
+	if game.get_node_or_null("World/MosslightTrail") == null:
+		failures.append("authored trail mesh is missing")
+	if game.get_node_or_null("World/OldTimberBridge") == null:
+		failures.append("river crossing bridge is missing")
+	if game.get_node_or_null("World/WayfinderShrine") == null:
+		failures.append("distant wayfinder landmark is missing")
+	var river_center: float = float(game.call("_river_center", -26.0))
+	var bridge: Node3D = game.get_node("World/OldTimberBridge") as Node3D
+	if absf(bridge.position.x - river_center) > 0.1:
+		failures.append("bridge is not aligned to the river crossing")
+	if float(game.call("_distance_to_trail", Vector2(0.0, 0.0))) > 0.2:
+		failures.append("trail does not begin at the player clearing")
+	if float(game.call("_distance_to_trail", Vector2(48.0, -49.0)) > 0.2:
+		failures.append("trail does not reach the shrine landmark")
+	var center_height: float = float(game.call("_height_at", 8.0, 0.0))
+	var ridge_height: float = float(game.call("_height_at", 78.0, 72.0))
+	if ridge_height < center_height + 0.8:
+		failures.append("macro terrain does not form a readable ridge line")
+	var river_bed: float = float(game.call("_height_at", river_center, -26.0))
+	var bank_height: float = float(game.call("_height_at", river_center + 10.0, -26.0))
+	if bank_height < river_bed + 0.35:
+		failures.append("river channel is not carved below its banks")
+	if game.get_node_or_null("World/RiverbankPebbles") == null:
+		failures.append("riverbank detail layer is missing")
 	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
 	if game.get_tree().get_nodes_in_group("transient_feedback").size() != 1:
 		failures.append("gather feedback particles did not spawn")
