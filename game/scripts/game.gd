@@ -2074,7 +2074,7 @@ func _create_player_visual() -> void:
 		horn_base.radius = 0.105
 		horn_base.height = 0.14
 		_add_player_part("HornRootLeft" if side < 0.0 else "HornRootRight", horn_base, horn_black, Vector3(side * 0.145, 2.82, -0.17), Vector3.ZERO, Vector3(0.9, 0.72, 0.9))
-		var horn: ConeMesh = ConeMesh.new()
+		var horn: CylinderMesh = CylinderMesh.new()
 		horn.bottom_radius = 0.095
 		horn.top_radius = 0.008
 		horn.height = 0.48
@@ -2119,7 +2119,7 @@ func _create_player_visual() -> void:
 		_add_player_child_mesh(leg_root, "LongKangarooFoot", foot, leg_brown, Vector3(0.0, -1.43, -0.22), Vector3.ZERO, Vector3(0.92, 0.58, 1.65))
 		var claw_material: StandardMaterial3D = _material(Color(0.12, 0.075, 0.04), 0.76)
 		for toe_index in range(3):
-			var toe: ConeMesh = ConeMesh.new()
+			var toe: CylinderMesh = CylinderMesh.new()
 			toe.bottom_radius = 0.035
 			toe.top_radius = 0.004
 			toe.height = 0.16
@@ -2161,7 +2161,7 @@ func _create_kangaroo_fur(leg_root: Node3D, seed_value: int, fur_material: Stand
 	var fur_multi: MultiMesh = MultiMesh.new()
 	fur_multi.transform_format = MultiMesh.TRANSFORM_3D
 	fur_multi.use_colors = true
-	var strand_mesh: ConeMesh = ConeMesh.new()
+	var strand_mesh: CylinderMesh = CylinderMesh.new()
 	strand_mesh.bottom_radius = 0.026
 	strand_mesh.top_radius = 0.001
 	strand_mesh.height = 0.14
