@@ -47,6 +47,15 @@ func _run() -> void:
 		failures.append("player collision mask does not include the terrain layer")
 	if spawned_player.get_node_or_null("BodyCollision") == null:
 		failures.append("player body capsule collision is missing")
+	var camera_pivot: Node3D = spawned_player.get_node("CameraPivot") as Node3D
+	var camera_arm: SpringArm3D = camera_pivot.get_node("CameraArm") as SpringArm3D
+	var gameplay_camera: Camera3D = camera_arm.get_node("ThirdPersonCamera") as Camera3D
+	if camera_arm.spring_length < 4.5:
+		failures.append("third-person spring arm is shorter than the intended follow distance")
+	if camera_arm.rotation_degrees.x >= 0.0:
+		failures.append("third-person camera boom must angle down toward the player and terrain")
+	if absf(gameplay_camera.rotation_degrees.x) > 0.1:
+		failures.append("camera pitch must be owned by the spring arm, not double-applied on the camera")
 	var spawn_height: float = float(game.call("_height_at", spawned_player.position.x, spawned_player.position.z))
 	if absf(spawned_player.position.y - spawn_height) > 0.30:
 		failures.append("player spawn is not grounded at the terrain surface")

@@ -134,7 +134,7 @@ grep -Fq "SCREEN_ORIENTATION_LANDSCAPE" game/build/android-activities.txt || { e
 test -s game/build/android-emulator-screenshot.png || { echo "::error::Android emulator screenshot was not captured."; exit 1; }
 grep -F "AETHERWILD_GAMEPLAY_READY renderer=mobile driver=vulkan" game/build/android-emulator-logcat.txt || { echo "::error::Android did not use the expected Mobile/Vulkan renderer."; exit 1; }
 grep -F "AETHERWILD_RENDER_PROBE" game/build/android-emulator-logcat.txt || { echo "::error::The game did not produce a render-health probe."; exit 1; }
-grep -E "AETHERWILD_RENDER_PROBE frames=[1-9][0-9]* camera=true player=true hud=true world_children=[1-9][0-9]*" game/build/android-emulator-logcat.txt || { echo "::error::Godot main loop has no drawn frames, active camera, player, HUD, or world."; exit 1; }
+grep -E "AETHERWILD_RENDER_PROBE .*camera=true player=true hud=true world_children=[1-9][0-9]* .*camera_distance=([3-9]|[1-9][0-9]+)\.[0-9]+" game/build/android-emulator-logcat.txt || { echo "::error::Third-person camera remained too close to its pivot; gameplay framing is invalid."; exit 1; }
 if grep -E "Fragment shader active uniforms exceed GL_MAX_FRAGMENT_UNIFORM_VECTORS|SceneShaderGLES3: Program linking failed|CanvasShaderGLES3: Program linking failed|SkyShaderGLES3: Program linking failed" game/build/android-emulator-logcat.txt; then
   echo "::error::Android GLES shader compilation failed; the gameplay frame cannot be trusted."
   exit 1

@@ -207,7 +207,7 @@ func _schedule_render_probe() -> void:
 	var has_player: bool = is_instance_valid(player)
 	var has_hud: bool = is_instance_valid(hud) and hud.is_visible_in_tree()
 	var camera_distance: float = camera_pivot.global_position.distance_to(camera.global_position) if is_instance_valid(camera_pivot) and is_instance_valid(camera) else -1.0
-	print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d tree_paused=%s camera_distance=%.2f player_position=%s camera_position=%s" % [
+	print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d tree_paused=%s camera_distance=%.2f arm_pitch=%.2f spring_length=%.2f player_position=%s camera_position=%s" % [
 		Engine.get_frames_drawn(),
 		str(active_camera == camera and is_instance_valid(camera)),
 		str(has_player),
@@ -215,6 +215,8 @@ func _schedule_render_probe() -> void:
 		world_root.get_child_count() if is_instance_valid(world_root) else 0,
 		str(get_tree().paused),
 		camera_distance,
+		camera_arm.rotation_degrees.x if is_instance_valid(camera_arm) else 0.0,
+		camera_arm.spring_length if is_instance_valid(camera_arm) else 0.0,
 		str(player.global_position) if has_player else "missing",
 		str(camera.global_position) if is_instance_valid(camera) else "missing"
 	])
@@ -1685,12 +1687,12 @@ func _create_player() -> void:
 	var camera_probe: SphereShape3D = SphereShape3D.new()
 	camera_probe.radius = 0.24
 	camera_arm.shape = camera_probe
-	camera_arm.rotation_degrees.x = 8.0
+	camera_arm.rotation_degrees.x = -12.0
 	camera_pivot.add_child(camera_arm)
 	camera = Camera3D.new()
 	camera.name = "ThirdPersonCamera"
 	camera.position = Vector3.ZERO
-	camera.rotation_degrees.x = 10.0
+	camera.rotation_degrees.x = 0.0
 	camera.current = true
 	camera.fov = 72.0
 	camera_arm.add_child(camera)
@@ -1908,7 +1910,7 @@ func _rotate_camera(relative: Vector2) -> void:
 	if not is_instance_valid(camera_pivot):
 		return
 	camera_pivot.rotation.y -= relative.x * 0.0045
-	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -5.0, 42.0)
+	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -35.0, 25.0)
 
 func _jump() -> void:
 	if not is_instance_valid(player) or not player.is_on_floor():
