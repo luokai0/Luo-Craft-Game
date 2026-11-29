@@ -479,31 +479,30 @@ func _create_terrain() -> void:
 	var segments: int = 104
 	var extent: float = WORLD_RADIUS
 	var step: float = extent * 2.0 / float(segments)
-	for z in range(segments):
-		for x in range(segments):
-			var x0: float = -extent + float(x) * step
-			var z0: float = -extent + float(z) * step
-			var x1: float = x0 + step
-			var z1: float = z0 + step
-			var a: Vector3 = Vector3(x0, _height_at(x0, z0), z0)
-			var b: Vector3 = Vector3(x1, _height_at(x1, z0), z0)
-			var c: Vector3 = Vector3(x0, _height_at(x0, z1), z1)
-			var d: Vector3 = Vector3(x1, _height_at(x1, z1), z1)
-			surface.set_color(_terrain_color(x0, z0, a.y))
-			surface.add_vertex(a)
-			surface.set_color(_terrain_color(x0, z1, c.y))
-			surface.add_vertex(c)
-			surface.set_color(_terrain_color(x1, z0, b.y))
-			surface.add_vertex(b)
-			surface.set_color(_terrain_color(x1, z0, b.y))
-			surface.add_vertex(b)
-			surface.set_color(_terrain_color(x0, z1, c.y))
-			surface.add_vertex(c)
-			surface.set_color(_terrain_color(x1, z1, d.y))
-			surface.add_vertex(d)
-	# Reuse identical grid vertices before generating normals. Without indexing,
-	# every triangle owns separate vertices and the heightfield is flat-shaded.
-	surface.index()
+	var row_width: int = segments + 1
+	# Emit each heightfield sample exactly once. Recomputing a shared edge as
+	# x0 + step versus origin + (index * step) can differ by a few float bits,
+	# preventing automatic vertex indexing and breaking smooth normal sharing.
+	for z_index in range(row_width):
+		var sample_z: float = -extent + float(z_index) * step
+		for x_index in range(row_width):
+			var sample_x: float = -extent + float(x_index) * step
+			var elevation: float = _height_at(sample_x, sample_z)
+			surface.set_color(_terrain_color(sample_x, sample_z, elevation))
+			surface.add_vertex(Vector3(sample_x, elevation, sample_z))
+	# Preserve the original triangle winding while referencing the shared grid.
+	for z_index in range(segments):
+		for x_index in range(segments):
+			var top_left: int = z_index * row_width + x_index
+			var top_right: int = top_left + 1
+			var bottom_left: int = top_left + row_width
+			var bottom_right: int = bottom_left + 1
+			surface.add_index(top_left)
+			surface.add_index(bottom_left)
+			surface.add_index(top_right)
+			surface.add_index(top_right)
+			surface.add_index(bottom_left)
+			surface.add_index(bottom_right)
 	surface.generate_normals()
 	var terrain_mesh: ArrayMesh = surface.commit()
 	var terrain_body: StaticBody3D = StaticBody3D.new()
