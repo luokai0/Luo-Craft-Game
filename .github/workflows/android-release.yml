@@ -222,6 +222,8 @@ jobs:
             game/build/android-emulator-version.txt
             game/build/android-package-dump.txt
             game/build/android-activities.txt
+            game/build/android-window-before.xml
+            game/build/android-window.xml
             game/build/android-emulator-screenshot.png
             game/build/LuoCraftGame-emulator.apk.sha256
           if-no-files-found: ignore
