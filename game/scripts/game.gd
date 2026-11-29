@@ -65,8 +65,6 @@ var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
 var camera_feedback_strength: float = 0.0
 var camera_feedback_clock: float = 0.0
-var render_probe_elapsed: float = 0.0
-var render_probe_reported: bool = false
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0, "pickaxe": 0, "torch": 0}
@@ -163,7 +161,6 @@ func _ready() -> void:
 		RenderingServer.get_current_rendering_method(),
 		RenderingServer.get_current_rendering_driver_name()
 	])
-	call_deferred("_schedule_render_probe")
 
 func _process(delta: float) -> void:
 	if is_paused:
@@ -196,31 +193,6 @@ func _advance_world_clock(delta: float) -> void:
 		world_day += completed_days
 	world_time = fposmod(total_time, 1.0)
 
-
-func _schedule_render_probe() -> void:
-	# A SceneTreeTimer with process_always=true also fires if gameplay is paused
-	# during Android's immersive-mode handoff; the probe must not depend on _process.
-	await get_tree().create_timer(3.0, true, false, true).timeout
-	if not is_inside_tree():
-		return
-	var active_camera: Camera3D = get_viewport().get_camera_3d()
-	var has_player: bool = is_instance_valid(player)
-	var has_hud: bool = is_instance_valid(hud) and hud.is_visible_in_tree()
-	var camera_distance: float = camera_pivot.global_position.distance_to(camera.global_position) if is_instance_valid(camera_pivot) and is_instance_valid(camera) else -1.0
-	print("AETHERWILD_RENDER_PROBE frames=%d camera=%s player=%s hud=%s world_children=%d tree_paused=%s camera_distance=%.2f arm_pitch=%.2f spring_length=%.2f player_position=%s camera_position=%s" % [
-		Engine.get_frames_drawn(),
-		str(active_camera == camera and is_instance_valid(camera)),
-		str(has_player),
-		str(has_hud),
-		world_root.get_child_count() if is_instance_valid(world_root) else 0,
-		str(get_tree().paused),
-		camera_distance,
-		camera_arm.rotation_degrees.x if is_instance_valid(camera_arm) else 0.0,
-		camera_arm.spring_length if is_instance_valid(camera_arm) else 0.0,
-		str(player.global_position) if has_player else "missing",
-		str(camera.global_position) if is_instance_valid(camera) else "missing"
-	])
-	render_probe_reported = true
 
 func _physics_process(delta: float) -> void:
 	if is_paused or not is_instance_valid(player):

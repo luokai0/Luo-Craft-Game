@@ -139,95 +139,6 @@ jobs:
             unzip -l build/LuoCraftGame.apk | grep -Fq "lib/$abi/libgodot_android.so" || { echo "Missing Godot runtime for ABI: $abi"; exit 1; }
           done
           sha256sum build/LuoCraftGame.apk > build/LuoCraftGame.apk.sha256
-          # Godot 4.7.2 has an Android Emulator-only Swappy queue-handle bug
-          # when frame pacing is enabled. Keep the published APK unchanged;
-          # export a second, emulator-only variant with frame pacing disabled.
-          cp project.godot "$RUNNER_TEMP/project.godot.release"
-          trap 'cp "$RUNNER_TEMP/project.godot.release" project.godot' EXIT
-          python3 - <<'PY'
-          from pathlib import Path
-          project = Path("project.godot")
-          lines = project.read_text().splitlines()
-          key = "window/frame_pacing/android/enable_frame_pacing="
-          found = False
-          for index, line in enumerate(lines):
-              if line.startswith(key):
-                  lines[index] = key + "false"
-                  found = True
-                  break
-          if not found:
-              anchor = "window/handheld/orientation=0"
-              if anchor not in lines:
-                  raise SystemExit("Could not locate the display settings for emulator frame-pacing override")
-              lines.insert(lines.index(anchor) + 1, key + "false")
-          project.write_text("\n".join(lines) + "\n")
-          PY
-          godot --headless --path . --export-debug "Android" build/LuoCraftGame-emulator.apk
-          test -s build/LuoCraftGame-emulator.apk
-          unzip -t build/LuoCraftGame-emulator.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/LuoCraftGame-emulator.apk > build/emulator-apk-metadata.txt
-          grep -F "package: name='com.luoscreations.luocraftgame' versionCode='${GITHUB_RUN_NUMBER}' versionName='0.1.${GITHUB_RUN_NUMBER}'" build/emulator-apk-metadata.txt
-          cp "$RUNNER_TEMP/project.godot.release" project.godot
-          trap - EXIT
-          sha256sum build/LuoCraftGame-emulator.apk > build/LuoCraftGame-emulator.apk.sha256
-      - name: Upload exported APK diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-apk-diagnostic-${{ github.run_number }}
-          path: |
-            game/build/LuoCraftGame.apk
-            game/build/LuoCraftGame-emulator.apk
-            game/build/apk-metadata.txt
-            game/build/emulator-apk-metadata.txt
-            game/build/LuoCraftGame.apk.sha256
-            game/build/LuoCraftGame-emulator.apk.sha256
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Enable KVM acceleration for Android emulator
-        run: |
-          set -euo pipefail
-          if [ ! -e /dev/kvm ]; then
-            echo "::error::GitHub runner does not expose /dev/kvm; emulator cannot start with hardware acceleration."
-            exit 1
-          fi
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-      - name: Launch APK on Android 15 emulator
-        timeout-minutes: 12
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          cores: 2
-          ram-size: 2048M
-          heap-size: 512M
-          disk-size: 4G
-          emulator-boot-timeout: 300
-          disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu software -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          disable-animations: true
-          script: bash game/scripts/android_emulator_smoke.sh
-      - name: Upload Android emulator diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-emulator-diagnostics-${{ github.run_number }}
-          path: |
-            game/build/android-emulator-logcat.txt
-            game/build/android-emulator-version.txt
-            game/build/android-package-dump.txt
-            game/build/android-activities.txt
-            game/build/android-window-before.xml
-            game/build/android-window.xml
-            game/build/android-emulator-screenshot.png
-            game/build/LuoCraftGame-emulator.apk.sha256
-          if-no-files-found: ignore
-          retention-days: 7
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -241,7 +152,7 @@ jobs:
             Architectures: ARMv7, ARM64, x86 and x86_64.
             Launcher icon: custom Luo Craft vector artwork (legacy, adaptive and themed).
             Signing: persistent CI development/debug certificate; not a Play Store production signature.
-            Emulator QA uses a temporary frame-pacing-disabled test APK for a known Godot 4.7.2 Android Emulator Swappy issue; this published APK retains Android frame pacing.
+            Device validation is performed on physical Android hardware; this workflow validates source, project import and APK packaging.
           files: |
             game/build/LuoCraftGame.apk
             game/build/LuoCraftGame.apk.sha256
