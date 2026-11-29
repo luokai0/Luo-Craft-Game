@@ -75,6 +75,11 @@ func _run() -> void:
 		failures.append("river channel is not carved below its banks")
 	if game.get_node_or_null("World/RiverbankPebbles") == null:
 		failures.append("riverbank detail layer is missing")
+	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
+	if understory == null or understory.multimesh.instance_count < 300:
+		failures.append("forest understory instancing is missing")
+	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
+		failures.append("secondary stone-circle landmark is missing")
 	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
 	if game.get_tree().get_nodes_in_group("transient_feedback").size() != 1:
 		failures.append("gather feedback particles did not spawn")

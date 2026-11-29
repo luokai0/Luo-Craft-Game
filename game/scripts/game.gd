@@ -31,6 +31,7 @@ var world_environment_resource: Environment
 var sky_material: ProceduralSkyMaterial
 var grass_detail_instances: MultiMeshInstance3D
 var wildflower_instances: MultiMeshInstance3D
+var understory_instances: MultiMeshInstance3D
 var world_root: Node3D
 var ui_layer: CanvasLayer
 var hud: Control
@@ -89,6 +90,8 @@ var deer_dark_material: StandardMaterial3D
 var water_material: StandardMaterial3D
 var trail_material: StandardMaterial3D
 var shore_material: StandardMaterial3D
+var fern_material: StandardMaterial3D
+var rune_material: StandardMaterial3D
 var stone_ring_material: StandardMaterial3D
 var flame_material: StandardMaterial3D
 
@@ -125,6 +128,8 @@ func _ready() -> void:
 	_scatter_resources()
 	_scatter_ground_details()
 	_scatter_wildflowers()
+	_scatter_ferns()
+	_create_whispering_stone_circle(Vector2(-43.0, 34.0))
 	_scatter_wildlife()
 	_create_player()
 	_create_hud()
@@ -246,6 +251,12 @@ func _create_materials() -> void:
 	trail_material = _material(Color(0.25, 0.22, 0.16), 0.98)
 	shore_material = _material(Color.WHITE, 0.94)
 	shore_material.vertex_color_use_as_albedo = true
+	fern_material = _material(Color.WHITE, 0.94)
+	fern_material.vertex_color_use_as_albedo = true
+	rune_material = _material(Color(0.32, 0.76, 0.68), 0.32)
+	rune_material.emission_enabled = true
+	rune_material.emission = Color(0.08, 0.42, 0.34)
+	rune_material.emission_energy_multiplier = 0.65
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
 	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
 	flame_material.emission_enabled = true
@@ -630,6 +641,99 @@ func _create_riverbank_details() -> void:
 	stones.material_override = shore_material
 	world_root.add_child(stones)
 
+
+func _scatter_ferns() -> void:
+	# A small, instanced understory layer gives forest pockets depth without hundreds of nodes.
+	var fern_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	fern_rng.seed = WORLD_SEED + 887
+	var multi: MultiMesh = MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	var frond: CylinderMesh = CylinderMesh.new()
+	frond.top_radius = 0.012
+	frond.bottom_radius = 0.055
+	frond.height = 0.82
+	frond.radial_segments = 5
+	multi.mesh = frond
+	multi.instance_count = 320
+	var centers: Array[Vector2] = [
+		Vector2(-45.0, -45.0), Vector2(-55.0, 8.0), Vector2(-47.0, 53.0),
+		Vector2(55.0, -58.0), Vector2(58.0, 12.0), Vector2(53.0, 56.0)
+	]
+	for i in range(multi.instance_count):
+		var center: Vector2 = centers[fern_rng.randi_range(0, centers.size() - 1)]
+		var angle: float = fern_rng.randf_range(0.0, TAU)
+		var radius: float = fern_rng.randf_range(3.0, 18.0)
+		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
+		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
+			point = center
+		var facing: float = fern_rng.randf_range(0.0, TAU)
+		var lean: float = fern_rng.randf_range(0.20, 0.62)
+		var scale_value: float = fern_rng.randf_range(0.65, 1.35)
+		var basis: Basis = Basis(Vector3.UP, facing) * Basis(Vector3.RIGHT, lean)
+		basis = basis.scaled(Vector3(scale_value, scale_value, scale_value))
+		multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.30, point.y)))
+		var tint: float = fern_rng.randf_range(0.78, 1.12)
+		multi.set_instance_color(i, Color(0.24 * tint, 0.43 * tint, 0.23 * tint))
+	understory_instances = MultiMeshInstance3D.new()
+	understory_instances.name = "ForestUnderstory"
+	understory_instances.multimesh = multi
+	understory_instances.material_override = fern_material
+	world_root.add_child(understory_instances)
+
+
+func _create_whispering_stone_circle(location: Vector2) -> void:
+	var circle: Node3D = Node3D.new()
+	circle.name = "WhisperingStoneCircle"
+	circle.position = Vector3(location.x, _height_at(location.x, location.y), location.y)
+	world_root.add_child(circle)
+	for i in range(7):
+		var angle: float = TAU * float(i) / 7.0
+		var radius: float = 3.25 + sin(float(i) * 2.1) * 0.22
+		var height: float = 2.2 + float((i * 3) % 4) * 0.38
+		var monolith_mesh: CylinderMesh = CylinderMesh.new()
+		monolith_mesh.top_radius = 0.18
+		monolith_mesh.bottom_radius = 0.42
+		monolith_mesh.height = height
+		monolith_mesh.radial_segments = 7
+		var monolith: MeshInstance3D = MeshInstance3D.new()
+		monolith.name = "StandingStone_%02d" % i
+		monolith.mesh = monolith_mesh
+		monolith.material_override = rock_material
+		monolith.position = Vector3(cos(angle) * radius, height * 0.5, sin(angle) * radius)
+		monolith.rotation_degrees = Vector3(sin(angle) * 5.0, rad_to_deg(angle), cos(angle) * -4.0)
+		circle.add_child(monolith)
+	var altar_mesh: CylinderMesh = CylinderMesh.new()
+	altar_mesh.top_radius = 0.68
+	altar_mesh.bottom_radius = 0.82
+	altar_mesh.height = 0.42
+	altar_mesh.radial_segments = 9
+	var altar: MeshInstance3D = MeshInstance3D.new()
+	altar.name = "MossAltar"
+	altar.mesh = altar_mesh
+	altar.material_override = stone_ring_material
+	altar.position.y = 0.24
+	circle.add_child(altar)
+	var rune_mesh: SphereMesh = SphereMesh.new()
+	rune_mesh.radius = 0.22
+	rune_mesh.height = 0.34
+	rune_mesh.radial_segments = 7
+	rune_mesh.rings = 4
+	var rune: MeshInstance3D = MeshInstance3D.new()
+	rune.name = "LivingRune"
+	rune.mesh = rune_mesh
+	rune.material_override = rune_material
+	rune.position.y = 0.62
+	circle.add_child(rune)
+	var rune_light: OmniLight3D = OmniLight3D.new()
+	rune_light.name = "RuneGlow"
+	rune_light.light_color = Color(0.24, 0.82, 0.68)
+	rune_light.light_energy = 0.45
+	rune_light.omni_range = 5.0
+	rune_light.shadow_enabled = false
+	rune_light.position.y = 0.9
+	circle.add_child(rune_light)
+
 func _scatter_resources() -> void:
 	var id_counter: int = 0
 	for i in range(60):
@@ -803,15 +907,27 @@ func _create_rock(x: float, z: float, world_id: String) -> void:
 	collision.shape = shape
 	collision.position.y = 0.55
 	body.add_child(collision)
-	var visual: MeshInstance3D = MeshInstance3D.new()
-	var rock_mesh: SphereMesh = SphereMesh.new()
-	rock_mesh.radius = 0.78
-	rock_mesh.height = 1.15
-	visual.mesh = rock_mesh
-	visual.material_override = rock_material
-	visual.position.y = 0.58
-	visual.scale = Vector3(1.0, 0.72, 1.12)
-	body.add_child(visual)
+	var rock_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rock_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 3571
+	for rock_index in range(3):
+		var visual: MeshInstance3D = MeshInstance3D.new()
+		visual.name = "OutcropStone_%02d" % rock_index
+		var rock_mesh: SphereMesh = SphereMesh.new()
+		rock_mesh.radius = 0.78 if rock_index == 0 else rock_rng.randf_range(0.34, 0.52)
+		rock_mesh.height = 1.15 if rock_index == 0 else rock_rng.randf_range(0.58, 0.86)
+		rock_mesh.radial_segments = 7
+		rock_mesh.rings = 4
+		visual.mesh = rock_mesh
+		visual.material_override = rock_material if rock_index != 2 else stone_ring_material
+		if rock_index == 0:
+			visual.position = Vector3(0.0, 0.58, 0.0)
+			visual.scale = Vector3(1.0, 0.72, 1.12)
+		else:
+			var side: float = -1.0 if rock_index == 1 else 1.0
+			visual.position = Vector3(side * rock_rng.randf_range(0.55, 0.82), 0.24, rock_rng.randf_range(-0.42, 0.42))
+			visual.scale = Vector3(0.82, 0.68, 0.90)
+		visual.rotation_degrees = Vector3(rock_rng.randf_range(-12.0, 12.0), rock_rng.randf_range(0.0, 360.0), rock_rng.randf_range(-9.0, 9.0))
+		body.add_child(visual)
 	world_root.add_child(body)
 	resource_nodes[world_id] = body
 
