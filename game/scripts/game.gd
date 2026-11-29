@@ -552,23 +552,28 @@ func _create_river() -> void:
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments: int = 128
-	for i in range(segments):
-		var z0: float = -88.0 + float(i) * (176.0 / float(segments))
-		var z1: float = z0 + 176.0 / float(segments)
-		var center0: float = _river_center(z0)
-		var center1: float = _river_center(z1)
-		var half_width0: float = 3.35 + sin(z0 * 0.031) * 0.32
-		var half_width1: float = 3.35 + sin(z1 * 0.031) * 0.32
-		var a: Vector3 = Vector3(center0 - half_width0, _height_at(center0 - half_width0, z0) + 0.62, z0)
-		var b: Vector3 = Vector3(center0 + half_width0, _height_at(center0 + half_width0, z0) + 0.62, z0)
-		var c: Vector3 = Vector3(center1 - half_width1, _height_at(center1 - half_width1, z1) + 0.62, z1)
-		var d: Vector3 = Vector3(center1 + half_width1, _height_at(center1 + half_width1, z1) + 0.62, z1)
-		surface.add_vertex(a)
-		surface.add_vertex(c)
-		surface.add_vertex(b)
-		surface.add_vertex(b)
-		surface.add_vertex(c)
-		surface.add_vertex(d)
+	var row_spacing: float = 176.0 / float(segments)
+	# Build both banks once per row so adjacent river quads share exact vertices.
+	for row in range(segments + 1):
+		var z: float = -88.0 + float(row) * row_spacing
+		var center_x: float = _river_center(z)
+		var half_width: float = 3.35 + sin(z * 0.031) * 0.32
+		var left_x: float = center_x - half_width
+		var right_x: float = center_x + half_width
+		surface.add_vertex(Vector3(left_x, _height_at(left_x, z) + 0.62, z))
+		surface.add_vertex(Vector3(right_x, _height_at(right_x, z) + 0.62, z))
+	# Match the upward-facing winding used by the corrected valley heightfield.
+	for row in range(segments):
+		var left_top: int = row * 2
+		var right_top: int = left_top + 1
+		var left_bottom: int = left_top + 2
+		var right_bottom: int = left_top + 3
+		surface.add_index(left_top)
+		surface.add_index(right_top)
+		surface.add_index(left_bottom)
+		surface.add_index(right_top)
+		surface.add_index(right_bottom)
+		surface.add_index(left_bottom)
 	surface.generate_normals()
 	var river: MeshInstance3D = MeshInstance3D.new()
 	river.name = "MosslightRiver"

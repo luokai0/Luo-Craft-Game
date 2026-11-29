@@ -185,8 +185,27 @@ func _run() -> void:
 	var wildflowers: MultiMeshInstance3D = game.get_node("World/WildflowerDrifts") as MultiMeshInstance3D
 	if wildflowers == null or wildflowers.multimesh.instance_count < 150:
 		failures.append("wildflower ground-cover family is missing")
-	if game.get_node_or_null("World/MosslightRiver") == null:
-		failures.append("river mesh is missing")
+	var river_visual: MeshInstance3D = game.get_node_or_null("World/MosslightRiver") as MeshInstance3D
+	if river_visual == null or not (river_visual.mesh is ArrayMesh):
+		failures.append("river mesh is missing or has no ArrayMesh")
+	else:
+		var river_arrays: Array = (river_visual.mesh as ArrayMesh).surface_get_arrays(0)
+		var river_vertices: PackedVector3Array = river_arrays[Mesh.ARRAY_VERTEX]
+		var river_normals: PackedVector3Array = river_arrays[Mesh.ARRAY_NORMAL]
+		var river_indices: PackedInt32Array = river_arrays[Mesh.ARRAY_INDEX]
+		if river_vertices.size() != 258 or river_indices.size() != 768:
+			failures.append("river strip is not built from shared indexed bank vertices")
+		if river_normals.size() != river_vertices.size():
+			failures.append("river smooth-normal data does not match its indexed vertices")
+		else:
+			var river_min_normal_y: float = 1.0
+			for normal in river_normals:
+				river_min_normal_y = minf(river_min_normal_y, normal.y)
+				if absf(normal.length() - 1.0) > 0.02:
+					failures.append("river contains a non-normalized surface normal")
+					break
+			if river_min_normal_y <= 0.0:
+				failures.append("river surface normals must face upward")
 	if game.get_node_or_null("World/MosslightTrail") == null:
 		failures.append("authored trail mesh is missing")
 	if game.get_node_or_null("World/OldTimberBridge") == null:
