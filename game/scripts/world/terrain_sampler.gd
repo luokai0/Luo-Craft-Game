@@ -24,7 +24,7 @@ func smooth_range(edge_a: float, edge_b: float, value: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 
-func height_at(x: float, z: float) -> float:
+func _base_height_at(x: float, z: float) -> float:
 	var distance_from_basin: float = Vector2(x - 8.0, z).length()
 	var basin: float = -1.35 * (1.0 - clampf(distance_from_basin / 84.0, 0.0, 1.0))
 	var broad: float = broad_noise.get_noise_2d(x, z) * 3.25
@@ -32,12 +32,22 @@ func height_at(x: float, z: float) -> float:
 	var ridge_signal: float = 1.0 - absf(ridge_noise.get_noise_2d(x, z))
 	var ridge_mask: float = smooth_range(34.0, 88.0, distance_from_basin)
 	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
-	var river_distance: float = absf(x - river_center(z))
-	var channel: float = -1.6 * (1.0 - smooth_range(2.2, 4.8, river_distance))
+	return basin + broad + detail + ridges
+
+
+func height_at(x: float, z: float) -> float:
+	var center_x: float = river_center(z)
+	var river_distance: float = absf(x - center_x)
+	var local_base: float = _base_height_at(x, z)
+	var river_base: float = _base_height_at(center_x, z)
+	# Keep the valley floor coherent across the river corridor. The original
+	# independent broad noise could leave one bank lower than the waterline.
+	var corridor_blend: float = (1.0 - smooth_range(5.0, 14.0, river_distance)) * 0.82
+	var coherent_base: float = lerpf(local_base, river_base, corridor_blend)
+	var channel: float = -0.92 * (1.0 - smooth_range(2.2, 4.8, river_distance))
 	var waterfall_zone: float = 1.0 - smooth_range(4.0, 12.0, river_distance)
 	var waterfall_drop: float = -1.9 * smooth_range(39.0, 44.0, z) * waterfall_zone
-	return basin + broad + detail + ridges + channel + waterfall_drop
-
+	return coherent_base + channel + waterfall_drop
 
 func surface_normal(x: float, z: float, sample_step: float = 0.5) -> Vector3:
 	var left_height: float = height_at(x - sample_step, z)
