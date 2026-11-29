@@ -20,6 +20,7 @@ const FOREST_CLUSTER_CENTERS: Array[Vector2] = [
 const FOREST_CLUSTER_TREE_COUNTS: Array[int] = [11, 9, 10, 10, 9, 11]
 const FOREST_CLUSTER_RADII: Array[float] = [18.0, 16.5, 19.0, 19.0, 16.5, 18.0]
 const FOREST_CLUSTER_CONIFER_CHANCES: Array[float] = [0.14, 0.10, 0.18, 0.70, 0.58, 0.66]
+const FOREST_CLUSTER_SHRUB_COUNTS: Array[int] = [3, 3, 3, 3, 3, 3]
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_sampler: RefCounted
@@ -30,6 +31,8 @@ var forest_tree_points: Array[Vector2] = []
 var forest_tree_cluster_indices: Array[int] = []
 var forest_cluster_tree_counts: Array[int] = []
 var forest_cluster_conifer_counts: Array[int] = []
+var forest_shrub_points: Array[Vector2] = []
+var forest_shrub_cluster_counts: Array[int] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
 var broadleaf_tree_models: Array[PackedScene] = []
@@ -140,6 +143,7 @@ func _ready() -> void:
 	_create_mosslight_falls()
 	_create_world_landmarks()
 	_scatter_resources()
+	_scatter_forest_shrubs()
 	_build_meadow_candidate_pool()
 	_scatter_ground_details()
 	_scatter_wildflowers()
@@ -1368,6 +1372,78 @@ func _is_meadow_detail_point_valid(point: Vector2) -> bool:
 	if _forest_influence(point) > 0.40:
 		return false
 	return true
+
+
+func _scatter_forest_shrubs() -> void:
+	forest_shrub_points.clear()
+	forest_shrub_cluster_counts.clear()
+	var shrub_root: Node3D = Node3D.new()
+	shrub_root.name = "ForestShrubs"
+	world_root.add_child(shrub_root)
+	for cluster_index in range(FOREST_CLUSTER_CENTERS.size()):
+		forest_shrub_cluster_counts.append(0)
+		var shrub_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		shrub_rng.seed = WORLD_SEED + 4201 + cluster_index * 101
+		var cluster_center: Vector2 = FOREST_CLUSTER_CENTERS[cluster_index]
+		for shrub_index in range(FOREST_CLUSTER_SHRUB_COUNTS[cluster_index]):
+			var placed_shrub: bool = false
+			for attempt in range(120):
+				var angle: float = shrub_rng.randf_range(0.0, TAU)
+				var radius: float = shrub_rng.randf_range(8.0, FOREST_CLUSTER_RADII[cluster_index])
+				var candidate: Vector2 = cluster_center + Vector2(cos(angle), sin(angle)) * radius
+				if _forest_influence(candidate) < 0.55 or not _is_forest_detail_point_valid(candidate, 3.8, 0.48):
+					continue
+				var overlaps_tree: bool = false
+				for tree_point in forest_tree_points:
+					if candidate.distance_to(tree_point) < 3.6:
+						overlaps_tree = true
+						break
+				if overlaps_tree:
+					continue
+				var overlaps_rock: bool = false
+				for rock_point in ridge_rock_points:
+					if candidate.distance_to(rock_point) < 2.8:
+						overlaps_rock = true
+						break
+				if overlaps_rock:
+					continue
+				var overlaps_shrub: bool = false
+				for existing_shrub in forest_shrub_points:
+					if candidate.distance_to(existing_shrub) < 3.0:
+						overlaps_shrub = true
+						break
+				if overlaps_shrub:
+					continue
+				forest_shrub_points.append(candidate)
+				forest_shrub_cluster_counts[cluster_index] += 1
+				var shrub: Node3D
+				if bush_model_scene != null:
+					shrub = bush_model_scene.instantiate() as Node3D
+				else:
+					shrub = Node3D.new()
+					var fallback_canopy: MeshInstance3D = MeshInstance3D.new()
+					var fallback_mesh: SphereMesh = SphereMesh.new()
+					fallback_mesh.radius = 0.78
+					fallback_mesh.height = 1.25
+					fallback_mesh.radial_segments = 8
+					fallback_mesh.rings = 4
+					fallback_canopy.mesh = fallback_mesh
+					fallback_canopy.material_override = leaf_material
+					fallback_canopy.position.y = 0.55
+					shrub.add_child(fallback_canopy)
+			shrub.name = "ForestShrub_%02d" % forest_shrub_points.size()
+			shrub.position = Vector3(candidate.x, _height_at(candidate.x, candidate.y), candidate.y)
+			shrub.rotation.y = shrub_rng.randf_range(0.0, TAU)
+			shrub.scale = Vector3.ONE * shrub_rng.randf_range(0.58, 0.82)
+			shrub.set_meta("forest_cluster_index", cluster_index)
+			shrub_root.add_child(shrub)
+			placed_shrub = true
+			break
+		if not placed_shrub:
+			print("FOREST_SHRUB_SLOT_SKIPPED cluster=%d slot=%d" % [cluster_index, shrub_index])
+	shrub_root.set_meta("placement_points", forest_shrub_points.duplicate())
+	shrub_root.set_meta("cluster_counts", forest_shrub_cluster_counts.duplicate())
+	print("FOREST_SHRUBS_PLACED count=%d clusters=%s" % [forest_shrub_points.size(), str(forest_shrub_cluster_counts)])
 
 
 func _build_meadow_candidate_pool() -> void:

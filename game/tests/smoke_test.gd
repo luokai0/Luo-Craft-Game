@@ -516,6 +516,29 @@ func _run() -> void:
 	var tree_points: Array = game.get("forest_tree_points")
 	if tree_points.size() != 60:
 		failures.append("clustered forest placement must preserve all 60 resource trees")
+	var forest_shrub_root: Node3D = game.get_node_or_null("World/ForestShrubs") as Node3D
+	if forest_shrub_root == null:
+		failures.append("forest mid-height shrub layer is missing")
+	else:
+		var shrub_points: Array = forest_shrub_root.get_meta("placement_points", []) as Array
+		var shrub_cluster_counts: Array = forest_shrub_root.get_meta("cluster_counts", []) as Array
+		if shrub_points.size() < 15 or shrub_points.size() != forest_shrub_root.get_child_count():
+			failures.append("forest shrub placement count or scene instances are incomplete")
+		if shrub_cluster_counts.size() != 6:
+			failures.append("forest shrub cluster diagnostics are incomplete")
+		else:
+			for shrub_cluster_count_value in shrub_cluster_counts:
+				if int(shrub_cluster_count_value) < 2:
+					failures.append("a forest pocket is missing its mid-height shrub layer")
+		for shrub_point_value in shrub_points:
+			var shrub_point: Vector2 = shrub_point_value
+			if not bool(game.call("_is_forest_detail_point_valid", shrub_point, 3.8, 0.48)) or float(game.call("_forest_influence", shrub_point)) < 0.55:
+				failures.append("forest shrub escaped its valid understory biome")
+				break
+			for tree_point_value in tree_points:
+				if shrub_point.distance_to(tree_point_value) < 3.59:
+					failures.append("forest shrub overlaps a tree trunk clearance")
+					break
 	var tree_cluster_indices: Array = game.get("forest_tree_cluster_indices") as Array
 	var tree_cluster_counts: Array = game.get("forest_cluster_tree_counts") as Array
 	var tree_cluster_conifer_counts: Array = game.get("forest_cluster_conifer_counts") as Array

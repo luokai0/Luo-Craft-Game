@@ -739,3 +739,12 @@ These are implementation choices, not claims of physical-device performance. The
 - Use per-instance color variation from the dedicated grass RNG so the shader's vertex-color output preserves the meadow palette.
 - Keep flowers static as readable color accents; keep fern and reed sway strengths distinct by habitat.
 - Validate shader assignment and MultiMesh color usage without adding nodes or draw calls per blade.
+
+
+### 11.12 Mid-height shrub layer in forest pockets
+
+- Add a restrained decorative shrub layer using the existing pinned CC0 Bush_1 scene, with a procedural fallback if the model is unavailable.
+- Place three shrub candidates per authored forest pocket using independent deterministic cluster streams; preserve the existing 60 harvestable trees and resource IDs.
+- Enforce forest-influence, slope, trail, landmark, tree-trunk, ridge-rock and shrub-to-shrub clearances. Shrubs are visual dressing only and create no new physics bodies.
+- Keep the shrub count modest (18 target instances) to add a mid-height transition between tree canopies and ferns/moss without inflating draw calls.
+- Validate that every forest pocket receives shrubs, all placements remain in the forest habitat mask, and no shrub overlaps a tree clearance.
