@@ -14,8 +14,8 @@ func _run() -> void:
 	var game: Node = packed.instantiate()
 	root.add_child(game)
 	await process_frame
-	await physics_frame
-	await process_frame
+	for _physics_step in range(30):
+		await physics_frame
 	var failures: Array[String] = []
 	# A syntactically valid but structurally corrupt primary save must not mask
 	# a valid rotating backup. This protects players after interrupted writes.
@@ -38,9 +38,28 @@ func _run() -> void:
 	var configured_orientation: int = int(ProjectSettings.get_setting("display/window/handheld/orientation", 1))
 	if configured_orientation != DisplayServer.SCREEN_LANDSCAPE:
 		failures.append("Android project orientation is not landscape")
-	var spawned_player: Node3D = game.get_node("World/Player") as Node3D
-	if absf(spawned_player.position.y - game.call("_height_at", spawned_player.position.x, spawned_player.position.z)) > 0.15:
+	var spawned_player: CharacterBody3D = game.get_node("World/Player") as CharacterBody3D
+	var terrain_body: StaticBody3D = game.get_node("World/ValleyTerrain") as StaticBody3D
+	var terrain_collision: CollisionShape3D = terrain_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if terrain_collision == null or terrain_collision.shape == null:
+		failures.append("valley terrain has no active collision shape")
+	if (terrain_body.collision_layer & 1) == 0 or (spawned_player.collision_mask & 1) == 0:
+		failures.append("player collision mask does not include the terrain layer")
+	if spawned_player.get_node_or_null("BodyCollision") == null:
+		failures.append("player body capsule collision is missing")
+	var spawn_height: float = float(game.call("_height_at", spawned_player.position.x, spawned_player.position.z))
+	if absf(spawned_player.position.y - spawn_height) > 0.30:
 		failures.append("player spawn is not grounded at the terrain surface")
+	if not spawned_player.is_on_floor():
+		failures.append("player did not establish floor contact with ValleyTerrain after 30 physics frames")
+	var ground_query := PhysicsRayQueryParameters3D.create(
+		Vector3(0.0, spawn_height + 4.0, 0.0),
+		Vector3(0.0, spawn_height - 4.0, 0.0),
+		1
+	)
+	var ground_hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(ground_query)
+	if ground_hit.is_empty() or ground_hit.get("collider") != terrain_body:
+		failures.append("terrain collision ray does not hit ValleyTerrain at the player spawn")
 	if spawned_player.get_node_or_null("ScoutVisual/FieldTunic") == null or spawned_player.get_node_or_null("ScoutVisual/TrailPack") == null:
 		failures.append("player visual is still missing the scout model")
 	if spawned_player.get_node_or_null("ScoutVisual") == null:

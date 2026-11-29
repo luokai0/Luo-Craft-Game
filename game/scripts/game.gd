@@ -1537,10 +1537,17 @@ func _update_player_animation(delta: float) -> void:
 func _create_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Player"
-	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 0.05, 0.0)
+	# CharacterBody3D origin is at the feet; keep the capsule bottom slightly
+	# above the generated surface so the first physics step can resolve contact.
+	player.position = Vector3(0.0, _height_at(0.0, 0.0) + 0.20, 0.0)
 	player.collision_layer = 2
 	player.collision_mask = 1
+	player.up_direction = Vector3.UP
+	player.floor_max_angle = deg_to_rad(52.0)
+	player.floor_snap_length = 0.45
+	player.safe_margin = 0.04
 	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.name = "BodyCollision"
 	var capsule: CapsuleShape3D = CapsuleShape3D.new()
 	capsule.radius = 0.36
 	capsule.height = 1.8
@@ -2382,9 +2389,13 @@ func _load_game() -> void:
 	var pos: Variant = data.get("player_position", [])
 	if pos is Array and pos.size() == 3:
 		var restored_position: Vector3 = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
-		if world_layout_migrated:
-			restored_position.y = _height_at(restored_position.x, restored_position.z) + 0.08
+		var terrain_height: float = _height_at(restored_position.x, restored_position.z)
+		# Old saves can contain a position recorded after a fall-through. Never
+		# restore the player below the current collision surface.
+		if world_layout_migrated or restored_position.y < terrain_height + 0.18:
+			restored_position.y = terrain_height + 0.20
 		player.global_position = restored_position
+		player.velocity = Vector3.ZERO
 	# Resource IDs and regrowth coordinates belong to a particular generated layout.
 	# Preserve inventory, survival, buildings and player progress, but regenerate nodes
 	# when loading a save made against the previous terrain layout.
