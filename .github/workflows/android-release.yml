@@ -127,14 +127,29 @@ jobs:
           godot --headless --path . --export-debug "Android" build/LuoCraftGame.apk
           test -s build/LuoCraftGame.apk
           unzip -t build/LuoCraftGame.apk
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/LuoCraftGame.apk | tee build/apk-metadata.txt
+          if ! "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging build/LuoCraftGame.apk > build/apk-metadata.txt; then
+            echo "::error::aapt2 could not inspect the exported APK manifest."
+            "$ANDROID_HOME/build-tools/35.0.1/aapt2" dump xmltree build/LuoCraftGame.apk --file AndroidManifest.xml || true
+            exit 1
+          fi
+          cat build/apk-metadata.txt
           grep -F "package: name='com.luoscreations.luocraftgame' versionCode='${GITHUB_RUN_NUMBER}' versionName='0.1.${GITHUB_RUN_NUMBER}'" build/apk-metadata.txt
-          grep -F "native-code:" build/apk-metadata.txt
           for abi in armeabi-v7a arm64-v8a x86 x86_64; do
             grep -Fq "'$abi'" build/apk-metadata.txt || { echo "Missing native ABI: $abi"; exit 1; }
             unzip -l build/LuoCraftGame.apk | grep -Fq "lib/$abi/libgodot_android.so" || { echo "Missing Godot runtime for ABI: $abi"; exit 1; }
           done
           sha256sum build/LuoCraftGame.apk > build/LuoCraftGame.apk.sha256
+      - name: Upload exported APK diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-diagnostic-${{ github.run_number }}
+          path: |
+            game/build/LuoCraftGame.apk
+            game/build/apk-metadata.txt
+            game/build/LuoCraftGame.apk.sha256
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Enable KVM acceleration for Android emulator
         run: |
           set -euo pipefail
