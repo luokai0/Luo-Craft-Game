@@ -461,6 +461,21 @@ func _river_center(z: float) -> float:
 	return terrain_sampler.river_center(z)
 
 
+func _river_half_width_at(z: float) -> float:
+	var center_x: float = _river_center(z)
+	var water_level: float = _height_at(center_x, z) + 0.52
+	var low: float = 0.0
+	var high: float = 8.2
+	# Find the bank/waterline intersection from the same heightfield used by terrain collision.
+	for _iteration in range(18):
+		var middle: float = (low + high) * 0.5
+		if _height_at(center_x + middle, z) < water_level:
+			low = middle
+		else:
+			high = middle
+	return (low + high) * 0.5
+
+
 func _smooth_range(edge_a: float, edge_b: float, value: float) -> float:
 	return terrain_sampler.smooth_range(edge_a, edge_b, value)
 
@@ -539,33 +554,42 @@ func _create_river() -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments: int = 128
 	var row_spacing: float = 176.0 / float(segments)
-	# Build both banks once per row so adjacent river quads share exact vertices.
+	# Each row has left bank, deepest channel and right bank vertices.
 	for row in range(segments + 1):
 		var z: float = -88.0 + float(row) * row_spacing
 		var center_x: float = _river_center(z)
-		var half_width: float = 3.35 + sin(z * 0.031) * 0.32
+		var half_width: float = _river_half_width_at(z)
+		var water_level: float = _height_at(center_x, z) + 0.52
 		var left_x: float = center_x - half_width
 		var right_x: float = center_x + half_width
-		var left_depth_mask: float = 1.0
-		var right_depth_mask: float = 1.0
-		surface.set_color(Color(left_depth_mask, 1.0, 1.0, 1.0))
+		surface.set_color(Color(1.0, 1.0, 1.0, 1.0))
 		surface.set_uv(Vector2(float(row) * 0.08, 0.0))
-		surface.add_vertex(Vector3(left_x, _height_at(left_x, z) + 0.62, z))
-		surface.set_color(Color(right_depth_mask, 1.0, 1.0, 1.0))
+		surface.add_vertex(Vector3(left_x, water_level, z))
+		surface.set_color(Color(0.0, 1.0, 1.0, 1.0))
+		surface.set_uv(Vector2(float(row) * 0.08, 0.5))
+		surface.add_vertex(Vector3(center_x, water_level, z))
+		surface.set_color(Color(1.0, 1.0, 1.0, 1.0))
 		surface.set_uv(Vector2(float(row) * 0.08, 1.0))
-		surface.add_vertex(Vector3(right_x, _height_at(right_x, z) + 0.62, z))
-	# Match the upward-facing winding used by the corrected valley heightfield.
+		surface.add_vertex(Vector3(right_x, water_level, z))
 	for row in range(segments):
-		var left_top: int = row * 2
-		var right_top: int = left_top + 1
-		var left_bottom: int = left_top + 2
-		var right_bottom: int = left_top + 3
+		var left_top: int = row * 3
+		var center_top: int = left_top + 1
+		var right_top: int = left_top + 2
+		var left_bottom: int = left_top + 3
+		var center_bottom: int = left_top + 4
+		var right_bottom: int = left_top + 5
 		surface.add_index(left_top)
-		surface.add_index(right_top)
+		surface.add_index(center_top)
 		surface.add_index(left_bottom)
+		surface.add_index(center_top)
+		surface.add_index(center_bottom)
+		surface.add_index(left_bottom)
+		surface.add_index(center_top)
+		surface.add_index(right_top)
+		surface.add_index(center_bottom)
 		surface.add_index(right_top)
 		surface.add_index(right_bottom)
-		surface.add_index(left_bottom)
+		surface.add_index(center_bottom)
 	surface.generate_normals()
 	var river: MeshInstance3D = MeshInstance3D.new()
 	river.name = "MosslightRiver"
@@ -627,8 +651,8 @@ func _scatter_wildflowers() -> void:
 
 func _create_mosslight_falls() -> void:
 	var center_x: float = _river_center(42.0)
-	var upstream_y: float = _height_at(center_x, 40.0) + 0.62
-	var downstream_y: float = _height_at(center_x, 44.0) + 0.62
+	var upstream_y: float = _height_at(center_x, 40.0) + 0.52
+	var downstream_y: float = _height_at(center_x, 44.0) + 0.52
 	var half_width: float = 3.3
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -685,10 +709,12 @@ func _create_mosslight_falls() -> void:
 	world_root.add_child(falls)
 
 func _create_world_landmarks() -> void:
+	var bridge_center_x: float = _river_center(-26.0)
 	trail_points = [
 		Vector2(0.0, 0.0), Vector2(6.0, -5.0), Vector2(12.0, -12.0),
-		Vector2(17.0, -19.0), Vector2(_river_center(-26.0), -26.0),
-		Vector2(29.0, -34.0), Vector2(39.0, -42.0), Vector2(48.0, -49.0)
+		Vector2(14.5, -19.0), Vector2(bridge_center_x - 4.4, -26.0),
+		Vector2(bridge_center_x + 4.4, -26.0), Vector2(29.0, -34.0),
+		Vector2(39.0, -42.0), Vector2(48.0, -49.0)
 	]
 	_create_trail()
 	_create_bridge(-26.0)
@@ -758,13 +784,20 @@ func _create_trail() -> void:
 
 func _create_bridge(z: float) -> void:
 	var center_x: float = _river_center(z)
+	var deck_width: float = 9.2
+	var deck_depth: float = 3.8
+	var left_bank_height: float = _height_at(center_x - deck_width * 0.5, z)
+	var right_bank_height: float = _height_at(center_x + deck_width * 0.5, z)
+	var deck_slope: float = atan2(right_bank_height - left_bank_height, deck_width)
 	var bridge: StaticBody3D = StaticBody3D.new()
 	bridge.name = "OldTimberBridge"
-	bridge.position = Vector3(center_x, _height_at(center_x, z) + 1.10, z)
+	bridge.position = Vector3(center_x, (left_bank_height + right_bank_height) * 0.5 - 0.12, z)
+	bridge.rotation.z = deck_slope
 	bridge.collision_layer = 1
 	bridge.collision_mask = 1
+	bridge.set_meta("world_id", "old_timber_bridge")
 	var deck_mesh: BoxMesh = BoxMesh.new()
-	deck_mesh.size = Vector3(9.2, 0.24, 2.65)
+	deck_mesh.size = Vector3(deck_width, 0.24, deck_depth)
 	var deck: MeshInstance3D = MeshInstance3D.new()
 	deck.name = "WeatheredDeck"
 	deck.mesh = deck_mesh
@@ -776,10 +809,11 @@ func _create_bridge(z: float) -> void:
 	deck_collision.shape = deck_shape
 	bridge.add_child(deck_collision)
 	for side_index in range(2):
-		var side_z: float = -1.05 if side_index == 0 else 1.05
+		var side_z: float = -1.55 if side_index == 0 else 1.55
 		var beam_mesh: BoxMesh = BoxMesh.new()
-		beam_mesh.size = Vector3(9.0, 0.22, 0.20)
+		beam_mesh.size = Vector3(deck_width - 0.2, 0.22, 0.20)
 		var beam: MeshInstance3D = MeshInstance3D.new()
+		beam.name = "BridgeRailBeam_%d" % side_index
 		beam.mesh = beam_mesh
 		beam.material_override = trunk_material
 		beam.position = Vector3(0.0, 0.55, side_z)
@@ -788,12 +822,20 @@ func _create_bridge(z: float) -> void:
 			var post_mesh: BoxMesh = BoxMesh.new()
 			post_mesh.size = Vector3(0.22, 0.86, 0.22)
 			var post: MeshInstance3D = MeshInstance3D.new()
+			post.name = "BridgeRailPost_%d_%d" % [side_index, post_index]
 			post.mesh = post_mesh
 			post.material_override = trunk_material
 			post.position = Vector3(-3.75 + float(post_index) * 2.5, 0.48, side_z)
 			bridge.add_child(post)
+		var underside_mesh: BoxMesh = BoxMesh.new()
+		underside_mesh.size = Vector3(deck_width - 0.4, 0.28, 0.28)
+		var underside: MeshInstance3D = MeshInstance3D.new()
+		underside.name = "BridgeStringer_%d" % side_index
+		underside.mesh = underside_mesh
+		underside.material_override = trunk_material
+		underside.position = Vector3(0.0, -0.22, side_z * 0.78)
+		bridge.add_child(underside)
 	world_root.add_child(bridge)
-
 
 func _create_wayfinder_shrine(location: Vector2) -> void:
 	var shrine: Node3D = Node3D.new()

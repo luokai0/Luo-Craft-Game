@@ -245,8 +245,26 @@ func _run() -> void:
 		var river_vertices: PackedVector3Array = river_arrays[Mesh.ARRAY_VERTEX]
 		var river_normals: PackedVector3Array = river_arrays[Mesh.ARRAY_NORMAL]
 		var river_indices: PackedInt32Array = river_arrays[Mesh.ARRAY_INDEX]
-		if river_vertices.size() != 258 or river_indices.size() != 768:
-			failures.append("river strip is not built from shared indexed bank vertices")
+		if river_vertices.size() != 387 or river_indices.size() != 1536:
+			failures.append("river surface is not a shared three-lane indexed water ribbon")
+		else:
+			for row in range(129):
+				var z_sample: float = -88.0 + float(row) * (176.0 / 128.0)
+				var center_x_sample: float = float(game.call("_river_center", z_sample))
+				var half_width_sample: float = float(game.call("_river_half_width_at", z_sample))
+				var water_level_sample: float = float(game.call("_height_at", center_x_sample, z_sample)) + 0.52
+				var left_water_vertex: Vector3 = river_vertices[row * 3]
+				var center_water_vertex: Vector3 = river_vertices[row * 3 + 1]
+				var right_water_vertex: Vector3 = river_vertices[row * 3 + 2]
+				if absf(left_water_vertex.y - water_level_sample) > 0.001 or absf(center_water_vertex.y - water_level_sample) > 0.001 or absf(right_water_vertex.y - water_level_sample) > 0.001:
+					failures.append("river surface is not level across its channel")
+					break
+				if absf(absf(left_water_vertex.x - center_x_sample) - half_width_sample) > 0.001 or absf(absf(right_water_vertex.x - center_x_sample) - half_width_sample) > 0.001:
+					failures.append("river bank width does not match its computed shoreline")
+					break
+				if absf(float(game.call("_height_at", left_water_vertex.x, z_sample)) - water_level_sample) > 0.06 or absf(float(game.call("_height_at", right_water_vertex.x, z_sample)) - water_level_sample) > 0.06:
+					failures.append("river water edge does not meet the terrain shoreline")
+					break
 		if river_normals.size() != river_vertices.size():
 			failures.append("river smooth-normal data does not match its indexed vertices")
 		else:
@@ -299,6 +317,20 @@ func _run() -> void:
 				failures.append("trail surface normals must face upward")
 	if game.get_node_or_null("World/OldTimberBridge") == null:
 		failures.append("river crossing bridge is missing")
+	else:
+		var bridge_body: StaticBody3D = game.get_node("World/OldTimberBridge") as StaticBody3D
+		var bridge_deck: MeshInstance3D = bridge_body.get_node("WeatheredDeck") as MeshInstance3D
+		var bridge_box: BoxMesh = bridge_deck.mesh as BoxMesh
+		if bridge_box.size.z < 3.6:
+			failures.append("bridge deck is too narrow for the path's rounded bank transitions")
+		var deck_top_y: float = bridge_body.position.y + bridge_box.size.y * 0.5
+		var deck_half_width: float = bridge_box.size.x * 0.5
+		var left_bank_x: float = bridge_body.position.x - deck_half_width
+		var right_bank_x: float = bridge_body.position.x + deck_half_width
+		var left_deck_y: float = deck_top_y - sin(bridge_body.rotation.z) * deck_half_width
+		var right_deck_y: float = deck_top_y + sin(bridge_body.rotation.z) * deck_half_width
+		if absf(left_deck_y - float(game.call("_height_at", left_bank_x, bridge_body.position.z))) > 0.16 or absf(right_deck_y - float(game.call("_height_at", right_bank_x, bridge_body.position.z))) > 0.16:
+			failures.append("bridge deck ends do not meet both terrain banks")
 	if game.get_node_or_null("World/WayfinderShrine") == null:
 		failures.append("distant wayfinder landmark is missing")
 	var river_center: float = float(game.call("_river_center", -26.0))
@@ -309,6 +341,17 @@ func _run() -> void:
 		failures.append("trail does not begin at the player clearing")
 	if float(game.call("_distance_to_trail", Vector2(48.0, -49.0))) > 0.2:
 		failures.append("trail does not reach the shrine landmark")
+	var route_points: Array = game.get("trail_points") as Array
+	var river_crossing_is_perpendicular: bool = false
+	var bridge_center_for_route: float = float(game.call("_river_center", -26.0))
+	for route_index in range(route_points.size() - 1):
+		var route_a: Vector2 = route_points[route_index]
+		var route_b: Vector2 = route_points[route_index + 1]
+		if absf(route_a.y + 26.0) < 0.001 and absf(route_b.y + 26.0) < 0.001 and absf(route_b.x - route_a.x) > 8.0:
+			if absf((route_a.x + route_b.x) * 0.5 - bridge_center_for_route) < 0.1:
+				river_crossing_is_perpendicular = true
+	if not river_crossing_is_perpendicular:
+		failures.append("main trail does not cross the river perpendicular to the channel over the bridge")
 	var center_height: float = float(game.call("_height_at", 8.0, 0.0))
 	var ridge_height: float = float(game.call("_height_at", 78.0, 72.0))
 	if ridge_height < center_height + 0.8:

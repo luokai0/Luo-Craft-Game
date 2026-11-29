@@ -93,6 +93,8 @@ The map is not to be stretched into an empty open world. The playable footprint 
 
 ### 3.3 Route and sightline graph
 
+**Cross-system correction discovered during implementation:** the previous trail waypoint sequence approached the river almost along its north–south centerline, while the bridge deck spans east–west across the channel. This made the intended trail/bridge crossing geometrically inconsistent. The integrated pass reroutes only the local approach: it reaches the west bank, crosses the bridge perpendicular to the river at z = -26, then rejoins the existing shrine approach. The bridge deck is widened in its north–south depth to support the trail width through the bank transitions, and its height is solved from both bank heights instead of being arbitrarily raised above the river center.
+
 The world is organized around a golden path and optional loops:
 
 1. **Spawn clearing:** teach movement, camera, first gatherables and the visual language of the valley.
@@ -207,9 +209,9 @@ Navigation:
 **Purpose:** make water feel embedded in the land and visually alive while preserving its existing path.
 
 Work:
-- Retain the authored meandering river centerline and existing width unless visual and collision review identifies a clear problem.
+- Retain the authored meandering river centerline. Derive the visible water half-width by solving for the terrain/waterline intersection at each river row; the water surface must meet both banks instead of using a fixed width unrelated to the channel profile.
 - Build a consistent cross-section: center channel, sloped submerged bed, shallow shelves, wet bank and dry transition.
-- Ensure river surface height, riverbed cut and both banks agree at all samples. No floating blue ribbon over an uncut flat plane.
+- Ensure river surface height, riverbed cut and both banks agree at all samples. Use a 0.52-unit water depth above the centerline bed, a narrower 2.2–4.8-unit channel transition, and a binary-searched waterline intersection for each row. No floating blue ribbon over an uncut flat plane.
 - Introduce controlled width variation at bends and the falls approach; avoid sudden pinches or expansions.
 - Create a shallow/deep visual mask from channel position and local bank geometry.
 - Add subtle directional surface motion with a Compatibility-safe shader: two restrained scrolling normal/noise layers or equivalent, no mandatory screen-space refraction.
@@ -258,8 +260,8 @@ Work:
 
 Work:
 - Preserve the crossing location near z = -26.
-- Recalculate deck endpoints from the actual river banks and terrain heights.
-- Keep deck slope within safe player traversal limits; both ends must meet the trail and ground.
+- Recalculate deck endpoints from the actual river banks and terrain heights. The bridge spans X across the river at z = -26; the trail must approach from the west bank and cross to the east bank along the deck. Solve deck elevation and small pitch from both bank heights.
+- Keep deck slope within safe player traversal limits; both ends must meet the trail and ground. Increase the deck depth along the river direction to 3.8 units so the trail width and approach transitions remain supported.
 - Build a coherent modular silhouette: deck planks, transverse supports, beams, posts, restrained rails and visible structural supports.
 - Vary plank length/width and color subtly without random per-launch variation.
 - Use simple, stable collision: one deck collider or a small number of joined collision sections; rail collision only where necessary.
@@ -622,3 +624,12 @@ The first coordinated implementation pass adopts these measured, low-risk decisi
 - Add regression checks for the 257 × 257 terrain, sampler consistency, slope mask bounds and river shader assignment. Existing collision parity and traversal tests remain mandatory.
 
 These are implementation choices, not claims of physical-device performance. The reference phone must be profiled before any density or effect budget is increased.
+
+
+### 11.1 Integrated river-crossing geometry decisions
+
+- The main trail approaches the river from the west bank, crosses along X at z = -26, and continues from the east bank toward the shrine. The crossing segment is centered on the existing river centerline.
+- The bridge deck remains 9.2 units across the river and becomes 3.8 units deep along the river. Its top surface is aligned to the sampled bank heights at both ends, with a small deck pitch derived from the bank-height difference.
+- The river uses three vertices per row (left shoreline, center channel, right shoreline). Each row shares one water level, while the shoreline half-width is found by binary search against the same terrain sampler. The waterline must meet terrain within 0.06 units.
+- The channel transition is narrowed to match the bridge and river scale. The 0.52-unit water depth is explicit and is reused by the waterfall surface.
+- Regression tests must prove the trail crosses perpendicular to the river, the bridge deck meets both banks, and every river row meets the terrain at both edges.

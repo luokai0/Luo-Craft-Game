@@ -33,7 +33,7 @@ func height_at(x: float, z: float) -> float:
 	var ridge_mask: float = smooth_range(34.0, 88.0, distance_from_basin)
 	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
 	var river_distance: float = absf(x - river_center(z))
-	var channel: float = -0.92 * (1.0 - smooth_range(3.4, 8.2, river_distance))
+	var channel: float = -0.92 * (1.0 - smooth_range(2.2, 4.8, river_distance))
 	var waterfall_zone: float = 1.0 - smooth_range(4.0, 12.0, river_distance)
 	var waterfall_drop: float = -1.9 * smooth_range(39.0, 44.0, z) * waterfall_zone
 	return basin + broad + detail + ridges + channel + waterfall_drop
@@ -60,10 +60,11 @@ func terrain_color(x: float, z: float, elevation: float) -> Color:
 	var river_distance: float = absf(x - river_center(z))
 	var bank_blend: float = (1.0 - smooth_range(3.8, 8.5, river_distance)) * 0.42
 	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)
+	var local_slope: float = slope_at(x, z)
 	var elevation_rock: float = clampf((elevation - 2.5) / 5.0, 0.0, 0.78)
-	var slope_rock: float = smooth_range(0.16, 0.52, slope_at(x, z)) * 0.48
+	var slope_rock: float = smooth_range(0.16, 0.52, local_slope) * 0.48
 	var rock_blend: float = clampf(maxf(elevation_rock, slope_rock), 0.0, 0.82)
 	ground = ground.lerp(Color(0.39, 0.40, 0.38), rock_blend)
-	var wet_moss_mask: float = smooth_range(0.48, 0.86, moisture) * (1.0 - smooth_range(0.22, 0.55, slope_at(x, z)))
+	var wet_moss_mask: float = smooth_range(0.48, 0.86, moisture) * (1.0 - smooth_range(0.22, 0.55, local_slope))
 	ground = ground.lerp(Color(0.12, 0.25, 0.17), wet_moss_mask * 0.16)
 	return ground
