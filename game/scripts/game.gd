@@ -815,6 +815,28 @@ func _create_trail() -> void:
 	trail.material_override = trail_material
 	world_root.add_child(trail)
 
+func _add_box_collision(body: StaticBody3D, size: Vector3, local_position: Vector3) -> CollisionShape3D:
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	collision.position = local_position
+	body.add_child(collision)
+	return collision
+
+
+func _add_cylinder_collision(body: StaticBody3D, radius: float, height: float, local_position: Vector3, local_rotation: Vector3 = Vector3.ZERO) -> CollisionShape3D:
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: CylinderShape3D = CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	collision.shape = shape
+	collision.position = local_position
+	collision.rotation = local_rotation
+	body.add_child(collision)
+	return collision
+
+
 func _create_bridge(z: float) -> void:
 	var center_x: float = _river_center(z)
 	var deck_width: float = 9.2
@@ -851,6 +873,7 @@ func _create_bridge(z: float) -> void:
 		beam.material_override = trunk_material
 		beam.position = Vector3(0.0, 0.55, side_z)
 		bridge.add_child(beam)
+		_add_box_collision(bridge, beam_mesh.size, beam.position)
 		for post_index in range(4):
 			var post_mesh: BoxMesh = BoxMesh.new()
 			post_mesh.size = Vector3(0.22, 0.86, 0.22)
@@ -860,6 +883,7 @@ func _create_bridge(z: float) -> void:
 			post.material_override = trunk_material
 			post.position = Vector3(-3.75 + float(post_index) * 2.5, 0.48, side_z)
 			bridge.add_child(post)
+			_add_box_collision(bridge, post_mesh.size, post.position)
 		var underside_mesh: BoxMesh = BoxMesh.new()
 		underside_mesh.size = Vector3(deck_width - 0.4, 0.28, 0.28)
 		var underside: MeshInstance3D = MeshInstance3D.new()
@@ -875,6 +899,11 @@ func _create_wayfinder_shrine(location: Vector2) -> void:
 	shrine.name = "WayfinderShrine"
 	shrine.position = Vector3(location.x, _height_at(location.x, location.y), location.y)
 	world_root.add_child(shrine)
+	var shrine_collision: StaticBody3D = StaticBody3D.new()
+	shrine_collision.name = "ShrineCollision"
+	shrine_collision.collision_layer = 1
+	shrine_collision.collision_mask = 1
+	shrine.add_child(shrine_collision)
 	var foundation_mesh: BoxMesh = BoxMesh.new()
 	foundation_mesh.size = Vector3(5.4, 0.48, 3.8)
 	var foundation: MeshInstance3D = MeshInstance3D.new()
@@ -894,6 +923,7 @@ func _create_wayfinder_shrine(location: Vector2) -> void:
 		pillar.material_override = rock_material
 		pillar.position = Vector3(-1.85 + float(pillar_index) * 1.85, 1.82, -0.72)
 		shrine.add_child(pillar)
+		_add_cylinder_collision(shrine_collision, 0.46, pillar_mesh.height, pillar.position)
 	var lintel_mesh: BoxMesh = BoxMesh.new()
 	lintel_mesh.size = Vector3(4.8, 0.56, 0.82)
 	var lintel: MeshInstance3D = MeshInstance3D.new()
@@ -902,6 +932,7 @@ func _create_wayfinder_shrine(location: Vector2) -> void:
 	lintel.material_override = rock_material
 	lintel.position = Vector3(0.0, 3.52, -0.72)
 	shrine.add_child(lintel)
+	_add_box_collision(shrine_collision, lintel_mesh.size, lintel.position)
 	var marker_mesh: SphereMesh = SphereMesh.new()
 	marker_mesh.radius = 0.44
 	marker_mesh.height = 0.82
@@ -1149,6 +1180,11 @@ func _create_whispering_stone_circle(location: Vector2) -> void:
 	circle.name = "WhisperingStoneCircle"
 	circle.position = Vector3(location.x, _height_at(location.x, location.y), location.y)
 	world_root.add_child(circle)
+	var circle_collision: StaticBody3D = StaticBody3D.new()
+	circle_collision.name = "StoneCircleCollision"
+	circle_collision.collision_layer = 1
+	circle_collision.collision_mask = 1
+	circle.add_child(circle_collision)
 	for i in range(7):
 		var angle: float = TAU * float(i) / 7.0
 		var radius: float = 3.25 + sin(float(i) * 2.1) * 0.22
@@ -1165,6 +1201,7 @@ func _create_whispering_stone_circle(location: Vector2) -> void:
 		monolith.position = Vector3(cos(angle) * radius, height * 0.5, sin(angle) * radius)
 		monolith.rotation_degrees = Vector3(sin(angle) * 5.0, rad_to_deg(angle), cos(angle) * -4.0)
 		circle.add_child(monolith)
+		_add_cylinder_collision(circle_collision, 0.40, height, monolith.position, monolith.rotation)
 	var altar_mesh: CylinderMesh = CylinderMesh.new()
 	altar_mesh.top_radius = 0.68
 	altar_mesh.bottom_radius = 0.82
@@ -1176,6 +1213,7 @@ func _create_whispering_stone_circle(location: Vector2) -> void:
 	altar.material_override = stone_ring_material
 	altar.position.y = 0.24
 	circle.add_child(altar)
+	_add_cylinder_collision(circle_collision, 0.78, altar_mesh.height, altar.position)
 	var rune_mesh: SphereMesh = SphereMesh.new()
 	rune_mesh.radius = 0.22
 	rune_mesh.height = 0.34

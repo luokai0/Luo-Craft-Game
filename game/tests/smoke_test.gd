@@ -339,6 +339,12 @@ func _run() -> void:
 		var bridge_box: BoxMesh = bridge_deck.mesh as BoxMesh
 		if bridge_box.size.z < 3.6:
 			failures.append("bridge deck is too narrow for the path's rounded bank transitions")
+		var bridge_collision_count: int = 0
+		for bridge_child in bridge_body.get_children():
+			if bridge_child is CollisionShape3D:
+				bridge_collision_count += 1
+		if bridge_collision_count < 11:
+			failures.append("bridge rails and deck do not all have collision proxies")
 		var deck_top_y: float = bridge_body.position.y + bridge_box.size.y * 0.5
 		var deck_half_width: float = bridge_box.size.x * 0.5
 		var left_bank_x: float = bridge_body.position.x - deck_half_width
@@ -349,6 +355,10 @@ func _run() -> void:
 			failures.append("bridge deck ends do not meet both terrain banks")
 	if game.get_node_or_null("World/WayfinderShrine") == null:
 		failures.append("distant wayfinder landmark is missing")
+	else:
+		var shrine_collision_body: StaticBody3D = game.get_node("World/WayfinderShrine/ShrineCollision") as StaticBody3D
+		if shrine_collision_body == null or shrine_collision_body.get_child_count() != 4:
+			failures.append("shrine pillars and lintel are missing physical collision proxies")
 	var river_center: float = float(game.call("_river_center", -26.0))
 	var bridge: Node3D = game.get_node("World/OldTimberBridge") as Node3D
 	if absf(bridge.position.x - river_center) > 0.1:
@@ -438,6 +448,10 @@ func _run() -> void:
 		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
 	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
 		failures.append("secondary stone-circle landmark is missing")
+	else:
+		var circle_collision_body: StaticBody3D = game.get_node("World/WhisperingStoneCircle/StoneCircleCollision") as StaticBody3D
+		if circle_collision_body == null or circle_collision_body.get_child_count() != 8:
+			failures.append("stone circle monoliths and altar are missing physical collision proxies")
 	var shrine_slope: float = float(sampler.call("slope_at", 48.0, -49.0))
 	var stone_circle_slope: float = float(sampler.call("slope_at", -43.0, 34.0))
 	if shrine_slope > 0.03 or stone_circle_slope > 0.03:

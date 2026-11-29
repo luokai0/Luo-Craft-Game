@@ -650,3 +650,11 @@ These are implementation choices, not claims of physical-device performance. The
 - The waterfall curtain now has vertical UVs and a restrained time-scrolling streak shader. The shader uses alpha prepass and does not depend on screen-space refraction.
 - Fern and reed MultiMeshes share one wind-sway shader with separate amplitude/speed parameters. Sway is vertex-driven, so it does not create per-instance Nodes or per-frame CPU transform updates.
 - The waterfall and foliage materials remain renderer-compatible and are covered by import/smoke checks. Physical GPU cost still requires Android profiling.
+
+
+### 11.4 Physical landmark and bridge integration
+
+- The bridge deck, both rail beams and all eight rail posts now have collision proxies that match their visible geometry.
+- The Wayfinder Shrine's three pillars and lintel receive collision proxies; the foundation remains open rather than becoming an impassable solid slab.
+- The Whispering Stone Circle's seven standing stones and central altar receive matching collision proxies. Decorative rune and moss remain non-blocking.
+- Automated checks count the expected collision shapes so visual structures cannot silently become walk-through geometry.
