@@ -501,6 +501,9 @@ func _create_terrain() -> void:
 			surface.add_vertex(c)
 			surface.set_color(_terrain_color(x1, z1, d.y))
 			surface.add_vertex(d)
+	# Reuse identical grid vertices before generating normals. Without indexing,
+	# every triangle owns separate vertices and the heightfield is flat-shaded.
+	surface.index()
 	surface.generate_normals()
 	var terrain_mesh: ArrayMesh = surface.commit()
 	var terrain_body: StaticBody3D = StaticBody3D.new()

@@ -51,6 +51,27 @@ func _run() -> void:
 	var terrain_collision: CollisionShape3D = terrain_body.get_node_or_null("TerrainCollision") as CollisionShape3D
 	if terrain_collision == null or terrain_collision.shape == null:
 		failures.append("valley terrain has no active collision shape")
+	var terrain_visual: MeshInstance3D = terrain_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if terrain_visual == null or not terrain_visual.mesh is ArrayMesh:
+		failures.append("valley terrain render mesh is missing")
+	else:
+		var terrain_arrays: Array = (terrain_visual.mesh as ArrayMesh).surface_get_arrays(0)
+		var terrain_vertices: PackedVector3Array = terrain_arrays[Mesh.ARRAY_VERTEX]
+		var terrain_normals: PackedVector3Array = terrain_arrays[Mesh.ARRAY_NORMAL]
+		var terrain_indices: PackedInt32Array = terrain_arrays[Mesh.ARRAY_INDEX]
+		var expected_grid_vertices: int = 105 * 105
+		var expected_triangle_indices: int = 104 * 104 * 6
+		if terrain_vertices.size() != expected_grid_vertices:
+			failures.append("terrain grid vertices are not shared across neighboring cells")
+		if terrain_indices.size() != expected_triangle_indices:
+			failures.append("terrain grid index buffer does not cover every heightfield triangle")
+		if terrain_normals.size() != terrain_vertices.size():
+			failures.append("terrain smooth-normal data does not match its indexed vertices")
+		else:
+			for normal in terrain_normals:
+				if normal.y <= 0.0 or absf(normal.length() - 1.0) > 0.02:
+					failures.append("terrain contains invalid or downward-facing vertex normals")
+					break
 	if (terrain_body.collision_layer & 1) == 0 or (spawned_player.collision_mask & 1) == 0:
 		failures.append("player collision mask does not include the terrain layer")
 	if spawned_player.get_node_or_null("BodyCollision") == null:
