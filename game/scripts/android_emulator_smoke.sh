@@ -22,7 +22,8 @@ fi
 adb shell getprop ro.build.version.release > game/build/android-emulator-version.txt
 adb shell getprop ro.product.cpu.abi >> game/build/android-emulator-version.txt
 adb logcat -c
-adb install -r game/build/LuoCraftGame.apk
+sha256sum game/build/LuoCraftGame-emulator.apk > game/build/android-emulator-apk.sha256
+adb install -r game/build/LuoCraftGame-emulator.apk
 adb shell monkey -p com.luoscreations.luocraftgame 1
 # Android 15 displays its immersive-mode confirmation on first launch.
 # The emulator is 1920x1080; tap the dialog's Got it button, not its body.
