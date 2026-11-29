@@ -11,7 +11,8 @@ The route is a guide, not a forced corridor. Resource pockets and forest loops s
 - **Mosslight River:** a north–south meandering watercourse with a carved channel, shallow banks and pebble deposits. It is a strong natural navigation line and divides the valley into two readable halves.
 - **Old Timber Bridge (river crossing near z = -26):** the primary crossing and a clear visual anchor. The deck spans the full channel and remains walkable; the approach trail meets the bridge at its centre.
 - **Mosslight Trail:** a 2.5-metre-wide earth path from the starting clearing, through a gentle sequence of bends, over the bridge and up toward the shrine. Foliage scatter leaves the route legible.
-- **Wayfinder Shrine (48, -49):** the first destination landmark. Three weathered pillars, a broken lintel, a carved marker and a warm lantern give the player a reason to follow the trail.
+- **Wayfinder Shrine (48, -49):** the first destination landmark. Three weathered pillars, a broken lintel, a carved marker and a warm lantern give the player a reason to follow the trail. Keep a deliberate clearing around it so the silhouette reads from the approach.
+- **Whispering Stone Circle (-43, 34):** an optional western-ridge discovery. Seven standing stones surround a small moss altar and a quiet teal rune; it is a visual reward for leaving the main route.
 - **Western and eastern forest pockets:** clustered broadleaf and conifer stands create alternating sheltered spaces and open views. Resource trees are kept off the river corridor and main trail.
 - **Outer ridge and boulder fields:** the perimeter rises into rocky shoulders. Larger stone deposits live here, giving the player a visible secondary expedition goal.
 
@@ -26,7 +27,7 @@ Ground colour is a separate moisture/elevation lookup: dry meadow, damp moss, wa
 
 ## Scatter rules
 - Keep the spawn clearing and trail corridor free of large harvestables.
-- Place forest trees around authored cluster centres, not uniformly across the map.
+- Place forest trees around authored cluster centres, not uniformly across the map; enforce minimum spacing and preserve clear landmark sightlines.
 - Use a deterministic per-tree visual seed so changing one canopy does not reshuffle the landscape.
 - Concentrate berry and fiber plants along the river's moist banks.
 - Concentrate boulders around the outer ridge.

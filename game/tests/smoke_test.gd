@@ -78,6 +78,16 @@ func _run() -> void:
 	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
 	if understory == null or understory.multimesh.instance_count < 300:
 		failures.append("forest understory instancing is missing")
+	var tree_points: Array = game.get("forest_tree_points")
+	if tree_points.size() < 50:
+		failures.append("clustered forest placement is incomplete")
+	for i in range(tree_points.size()):
+		for j in range(i + 1, tree_points.size()):
+			if (tree_points[i] as Vector2).distance_to(tree_points[j] as Vector2) < 4.79:
+				failures.append("forest trees violate minimum spacing")
+				break
+	if (game.get("forest_tree_points") as Array).any(func(point): return (point as Vector2).distance_to(Vector2(48.0, -49.0)) < 12.0):
+		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
 	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
 		failures.append("secondary stone-circle landmark is missing")
 	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
@@ -181,7 +191,7 @@ func _run() -> void:
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
 	if not save_data is Dictionary or int(save_data.get("version", 0)) != 6:
 		failures.append("version 6 save data was not written")
-	if int(save_data.get("world_generation_version", 0)) != 2:
+	if int(save_data.get("world_generation_version", 0)) != 3:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")

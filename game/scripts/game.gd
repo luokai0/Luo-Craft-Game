@@ -1,7 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
-const WORLD_GENERATION_VERSION: int = 2
+const WORLD_GENERATION_VERSION: int = 3
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
@@ -18,6 +18,9 @@ var detail_noise: FastNoiseLite = FastNoiseLite.new()
 var ridge_noise: FastNoiseLite = FastNoiseLite.new()
 var moisture_noise: FastNoiseLite = FastNoiseLite.new()
 var trail_points: Array[Vector2] = []
+var forest_tree_points: Array[Vector2] = []
+var ridge_rock_points: Array[Vector2] = []
+var river_plant_points: Array[Vector2] = []
 var player: CharacterBody3D
 var camera_pivot: Node3D
 var camera_arm: SpringArm3D
@@ -789,8 +792,20 @@ func _random_forest_point() -> Vector2:
 		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
 		if point.length() > 82.0 or absf(point.x - _river_center(point.y)) < 9.0 or _distance_to_trail(point) < 4.0:
 			continue
+		if point.distance_to(Vector2(48.0, -49.0)) < 12.0 or point.distance_to(Vector2(-43.0, 34.0)) < 10.0:
+			continue
+		var overlaps_tree: bool = false
+		for existing in forest_tree_points:
+			if point.distance_to(existing) < 4.8:
+				overlaps_tree = true
+				break
+		if overlaps_tree:
+			continue
+		forest_tree_points.append(point)
 		return point
-	return _random_world_point(20.0, 78.0)
+	var fallback: Vector2 = _random_world_point(20.0, 78.0)
+	forest_tree_points.append(fallback)
+	return fallback
 
 
 func _random_ridge_point() -> Vector2:
@@ -802,8 +817,18 @@ func _random_ridge_point() -> Vector2:
 		var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * radius
 		if point.length() > 84.0 or _distance_to_trail(point) < 4.0:
 			continue
+		var overlaps_rock: bool = false
+		for existing in ridge_rock_points:
+			if point.distance_to(existing) < 4.2:
+				overlaps_rock = true
+				break
+		if overlaps_rock:
+			continue
+		ridge_rock_points.append(point)
 		return point
-	return _random_world_point(30.0, 78.0)
+	var fallback: Vector2 = _random_world_point(30.0, 78.0)
+	ridge_rock_points.append(fallback)
+	return fallback
 
 
 func _random_plant_point() -> Vector2:
@@ -814,6 +839,14 @@ func _random_plant_point() -> Vector2:
 		var point: Vector2 = Vector2(x, z)
 		if _distance_to_trail(point) < 3.2:
 			continue
+		var overlaps_plant: bool = false
+		for existing in river_plant_points:
+			if point.distance_to(existing) < 2.1:
+				overlaps_plant = true
+				break
+		if overlaps_plant:
+			continue
+		river_plant_points.append(point)
 		return point
 	return _random_world_point(8.0, 78.0)
 
@@ -845,7 +878,8 @@ func _create_tree(x: float, z: float, world_id: String) -> void:
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
 	var canopy_scale: float = tree_rng.randf_range(0.86, 1.20)
-	if tree_rng.randf() < 0.34:
+	var pine_chance: float = 0.58 if x > 0.0 else 0.16
+	if tree_rng.randf() < pine_chance:
 		# Layered conifer silhouette for the colder ridge clusters.
 		for tier in range(3):
 			var crown: MeshInstance3D = MeshInstance3D.new()
