@@ -727,3 +727,6 @@ These are implementation choices, not claims of physical-device performance. The
 - Persist cluster index and species as node metadata for diagnostics. Keep resource IDs in their existing tree_001–tree_060 sequence.
 - Increment world generation version to 7 because the persistent tree layout changes; the save migration continues to preserve player inventory, survival state and built structures.
 - Add tests for all six pockets, balanced counts, stable IDs and the intended broadleaf/conifer dominance.
+
+
+**Species-mix guarantee:** cluster species are selected with a remaining-quota correction. Each pocket reaches its authored conifer target exactly (rounded from its configured share), while the per-tree random stream determines which spatially distributed tree receives each species. This prevents a small pocket from accidentally losing its intended dominant species to an unlucky random roll.

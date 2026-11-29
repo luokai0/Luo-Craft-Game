@@ -29,6 +29,7 @@ var meadow_candidate_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
 var forest_tree_cluster_indices: Array[int] = []
 var forest_cluster_tree_counts: Array[int] = []
+var forest_cluster_conifer_counts: Array[int] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
 var broadleaf_tree_models: Array[PackedScene] = []
@@ -1299,8 +1300,10 @@ func _scatter_resources() -> void:
 	forest_tree_points.clear()
 	forest_tree_cluster_indices.clear()
 	forest_cluster_tree_counts.clear()
+	forest_cluster_conifer_counts.clear()
 	for cluster_index in range(FOREST_CLUSTER_CENTERS.size()):
 		forest_cluster_tree_counts.append(0)
+		forest_cluster_conifer_counts.append(0)
 	var rock_placement_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rock_placement_rng.seed = WORLD_SEED + 2017
 	var plant_placement_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -1567,8 +1570,20 @@ func _create_tree(x: float, z: float, world_id: String, cluster_index: int = -1)
 	var tree_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	tree_rng.seed = WORLD_SEED + int(world_id.substr(5)) * 7919
 	body.rotation.y = tree_rng.randf_range(0.0, TAU)
-	var pine_chance: float = FOREST_CLUSTER_CONIFER_CHANCES[cluster_index] if cluster_index >= 0 and cluster_index < FOREST_CLUSTER_CONIFER_CHANCES.size() else (0.58 if x > 0.0 else 0.16)
-	var use_conifer: bool = tree_rng.randf() < pine_chance
+	var use_conifer: bool = false
+	if cluster_index >= 0 and cluster_index < FOREST_CLUSTER_CONIFER_CHANCES.size():
+		# Stochastic allocation with a remaining-quota correction guarantees the
+		# intended dominant mix without tying species to tree IDs or positions.
+		var target_conifers: int = roundi(float(FOREST_CLUSTER_TREE_COUNTS[cluster_index]) * FOREST_CLUSTER_CONIFER_CHANCES[cluster_index])
+		var placed_in_cluster: int = forest_cluster_tree_counts[cluster_index]
+		var trees_remaining: int = maxi(1, FOREST_CLUSTER_TREE_COUNTS[cluster_index] - (placed_in_cluster - 1))
+		var conifers_needed: int = maxi(0, target_conifers - forest_cluster_conifer_counts[cluster_index])
+		var selection_chance: float = clampf(float(conifers_needed) / float(trees_remaining), 0.0, 1.0)
+		use_conifer = tree_rng.randf() < selection_chance
+		if use_conifer:
+			forest_cluster_conifer_counts[cluster_index] += 1
+	else:
+		use_conifer = tree_rng.randf() < (0.58 if x > 0.0 else 0.16)
 	body.set_meta("tree_species", "conifer" if use_conifer else "broadleaf")
 	var model_list: Array[PackedScene] = conifer_tree_models if use_conifer else broadleaf_tree_models
 	if not model_list.is_empty():

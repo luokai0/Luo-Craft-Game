@@ -510,7 +510,8 @@ func _run() -> void:
 		failures.append("clustered forest placement must preserve all 60 resource trees")
 	var tree_cluster_indices: Array = game.get("forest_tree_cluster_indices") as Array
 	var tree_cluster_counts: Array = game.get("forest_cluster_tree_counts") as Array
-	if tree_cluster_indices.size() != 60 or tree_cluster_counts.size() != 6:
+	var tree_cluster_conifer_counts: Array = game.get("forest_cluster_conifer_counts") as Array
+	if tree_cluster_indices.size() != 60 or tree_cluster_counts.size() != 6 or tree_cluster_conifer_counts.size() != 6:
 		failures.append("forest cluster placement diagnostics are incomplete")
 	else:
 		var total_cluster_trees: int = 0
@@ -541,8 +542,11 @@ func _run() -> void:
 		for pocket_index in range(3):
 			if western_broadleaf_counts[pocket_index] < 6:
 				failures.append("western forest pocket lost its broadleaf identity")
-			if eastern_conifer_counts[pocket_index] < 4:
-				failures.append("eastern forest pocket lost its conifer identity")
+			if eastern_conifer_counts[pocket_index] < 5:
+				failures.append("eastern forest pocket %d lost its conifer identity (%d)" % [pocket_index, eastern_conifer_counts[pocket_index]])
+		for cluster_index in range(6):
+			if int(tree_cluster_conifer_counts[cluster_index]) != (western_broadleaf_counts[cluster_index] if cluster_index < 3 else eastern_conifer_counts[cluster_index - 3]):
+				failures.append("forest species quota metadata disagrees with placed tree species")
 	var forest_spacing_is_valid: bool = true
 	for i in range(tree_points.size()):
 		var point_a: Vector2 = tree_points[i]
