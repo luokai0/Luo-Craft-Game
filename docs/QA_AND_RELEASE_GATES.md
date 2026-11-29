@@ -64,3 +64,17 @@ Keep the existing Aetherwild: The Living Frontier direction. QA fixes should pre
 - Never claim broad Android compatibility from one emulator ABI.
 - Keep asset provenance and license records current.
 - Treat the game as an evolving playable prototype/alpha until the complete vertical slice passes the release gates above.
+
+## Gameplay opportunities after stability work
+
+These are additive improvements, not a redesign. Build them only after the core interaction and Android gates are stable.
+
+- **Build placement preview:** transparent ghost, rotate controls, slope/overlap feedback, clear resource cost preview, and confirm/cancel. Never charge materials until placement succeeds.
+- **Camp progression:** storage crate, bedroll/checkpoint, cooking pot, tool durability and a small set of meaningful upgrades that deepen the existing gather-craft-build loop.
+- **Exploration journal:** discovered landmarks, sketch-map fragments, useful trail notes and resource observations; make the shrine and stone circle reward curiosity.
+- **Living valley:** weather fronts, wind/rain ambience, deer alertness and herd movement, and resource regrowth that respects nearby structures and occupied spaces.
+- **Game feel:** distinct gather/tool/build sounds, responsive button feedback, restrained footstep layers, landing feedback and clear interaction confirmation.
+- **Player options:** camera sensitivity, invert look, audio sliders, text scale, vibration toggle and a readable pause/settings flow.
+- **World readability:** subtle compass bearings, landmark silhouettes, trail markers and clearer water/shore transitions without adding intrusive HUD clutter.
+
+Each addition needs one small vertical slice, a testable acceptance criterion, and a performance check on the Android target.
