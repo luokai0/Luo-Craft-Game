@@ -24,9 +24,12 @@ adb shell getprop ro.product.cpu.abi >> game/build/android-emulator-version.txt
 adb logcat -c
 adb install -r game/build/LuoCraftGame.apk
 adb shell monkey -p com.luoscreations.luocraftgame 1
-# Dismiss Android's first-launch immersive-mode notice so the capture shows the game.
-sleep 2
-adb shell input tap 1255 430
+# Android 15 displays its immersive-mode confirmation on first launch.
+# The emulator is 1920x1080; tap the dialog's Got it button, not its body.
+sleep 3
+adb shell input tap 1460 500
+sleep 3
+adb shell input tap 1460 500
 sleep 10
 
 launched=0
@@ -60,4 +63,11 @@ fi
 grep -E "mResumedActivity|topResumedActivity" game/build/android-activities.txt
 grep -Fq "SCREEN_ORIENTATION_LANDSCAPE" game/build/android-activities.txt || { echo "::error::Android activity did not request landscape orientation."; exit 1; }
 test -s game/build/android-emulator-screenshot.png || { echo "::error::Android emulator screenshot was not captured."; exit 1; }
-echo "Android emulator landscape launch and screenshot checks passed."
+if adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1; then
+  adb pull /sdcard/window.xml game/build/android-window.xml >/dev/null 2>&1 || true
+  if grep -Eiq "Viewing full screen|Got it" game/build/android-window.xml; then
+    echo "::error::Android immersive-mode prompt was not dismissed; screenshot is not gameplay."
+    exit 1
+  fi
+fi
+echo "Android emulator landscape launch and gameplay screenshot checks passed."

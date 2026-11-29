@@ -357,7 +357,10 @@ func _create_world_environment() -> void:
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
 	sun.light_energy = 1.15
-	sun.shadow_enabled = true
+	# GLES3 fragment-uniform limits on older Android GPUs can be exceeded by
+	# directional shadow variants. Keep the sun as a single unshadowed key light;
+	# contact and depth are carried by authored material values and atmospheric fog.
+	sun.shadow_enabled = false
 	sun.directional_shadow_max_distance = 58.0
 	add_child(sun)
 
