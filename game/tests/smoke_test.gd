@@ -7,12 +7,21 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var game_script: Script = load("res://scripts/game.gd") as Script
+	if game_script == null:
+		push_error("MAIN_GAME_SCRIPT_FAILED_TO_LOAD")
+		quit(1)
+		return
 	var packed: PackedScene = load("res://scenes/main.tscn")
 	if packed == null:
 		push_error("MAIN_SCENE_MISSING")
 		quit(1)
 		return
 	var game: Node = packed.instantiate()
+	if game == null or game.get_script() == null:
+		push_error("MAIN_GAME_SCENE_SCRIPT_FAILED_TO_INSTANTIATE")
+		quit(1)
+		return
 	root.add_child(game)
 	await process_frame
 	for _physics_step in range(30):

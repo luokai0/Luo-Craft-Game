@@ -1173,7 +1173,7 @@ func _scatter_forest_floor_details() -> void:
 		var point: Vector2 = log_points[i]
 		var rotation: float = detail_rng.randf_range(0.0, TAU)
 		var basis: Basis = _terrain_aligned_basis(point.x, point.y, rotation) * Basis(Vector3.RIGHT, PI * 0.5)
-		basis = basis.scaled(Vector3(1.0, detail_rng.randf_range(0.8, 1.4), 1.0)
+		basis = basis.scaled(Vector3(1.0, detail_rng.randf_range(0.8, 1.4), 1.0))
 		log_multi.set_instance_transform(i, Transform3D(basis, Vector3(point.x, _height_at(point.x, point.y) + 0.22, point.y)))
 		var tint: float = detail_rng.randf_range(0.78, 1.08)
 		log_multi.set_instance_color(i, Color(0.42 * tint, 0.29 * tint, 0.18 * tint))
