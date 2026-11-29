@@ -86,7 +86,11 @@ func _run() -> void:
 			if (tree_points[i] as Vector2).distance_to(tree_points[j] as Vector2) < 4.79:
 				failures.append("forest trees violate minimum spacing")
 				break
-	if (game.get("forest_tree_points") as Array).any(func(point): return (point as Vector2).distance_to(Vector2(48.0, -49.0)) < 12.0):
+	var shrine_clearing_is_open: bool = true
+	for point_value in tree_points:
+		if (point_value as Vector2).distance_to(Vector2(48.0, -49.0)) < 12.0:
+			shrine_clearing_is_open = false
+	if not shrine_clearing_is_open:
 		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
 	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
 		failures.append("secondary stone-circle landmark is missing")
