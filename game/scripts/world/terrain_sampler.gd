@@ -33,7 +33,7 @@ func height_at(x: float, z: float) -> float:
 	var ridge_mask: float = smooth_range(34.0, 88.0, distance_from_basin)
 	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
 	var river_distance: float = absf(x - river_center(z))
-	var channel: float = -0.92 * (1.0 - smooth_range(2.2, 4.8, river_distance))
+	var channel: float = -1.6 * (1.0 - smooth_range(2.2, 4.8, river_distance))
 	var waterfall_zone: float = 1.0 - smooth_range(4.0, 12.0, river_distance)
 	var waterfall_drop: float = -1.9 * smooth_range(39.0, 44.0, z) * waterfall_zone
 	return basin + broad + detail + ridges + channel + waterfall_drop
