@@ -498,11 +498,11 @@ func _create_terrain() -> void:
 			var bottom_left: int = top_left + row_width
 			var bottom_right: int = bottom_left + 1
 			surface.add_index(top_left)
-			surface.add_index(bottom_left)
-			surface.add_index(top_right)
 			surface.add_index(top_right)
 			surface.add_index(bottom_left)
+			surface.add_index(top_right)
 			surface.add_index(bottom_right)
+			surface.add_index(bottom_left)
 	surface.generate_normals()
 	var terrain_mesh: ArrayMesh = surface.commit()
 	var terrain_body: StaticBody3D = StaticBody3D.new()
