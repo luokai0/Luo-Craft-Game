@@ -667,3 +667,14 @@ These are implementation choices, not claims of physical-device performance. The
 - Preserve a sampler fallback for non-grid queries (resource placement, wildlife, building placement and isolated diagnostics).
 - Validate cached central-difference slopes against the sampler at representative grid positions. Keep the existing full-grid render/collision parity test.
 - This is a load-time CPU reduction and data-consistency improvement; it does not reduce vertex count or visual detail. Android frame time and load-time measurement remain separate acceptance requirements.
+
+
+### 11.6 Sculpted valley form, spawn meadow and multi-seed validation
+
+- Move all terrain noise ownership into `TerrainSampler`; each field receives an independent deterministic seed derived from the world seed.
+- Bend broad landforms and ridge fields with two decorrelated low-frequency warp fields. Keep fine detail separate so the terrain does not become noisy or jagged.
+- Shape the outer 24% of the world into a continuous low perimeter shoulder, blending into the existing ridge field. This closes the playable basin without an abrupt circular wall.
+- Add a gently levelled spawn meadow pad with a broad transition, plus a matching ground-color clearing mask. The player spawn should begin on intentionally composed terrain, not merely a random noise sample.
+- Derive moisture from an independent moisture field plus a restrained river-bank and lowland influence. This makes wetness masks respond to geography rather than unrelated noise alone.
+- Increment world generation version from 4 to 5 because the land surface changes. Existing save migration already preserves inventory, survival progress and placed structures while grounding the player and rebuilding world-dependent resource state on the new terrain.
+- Add a 200-seed headless sweep for finite elevations/normals, flat spawn and landmark pads, a carved river channel, repeatability and distinct terrain signatures. Keep the production world seed fixed at 734921.

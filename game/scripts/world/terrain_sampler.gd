@@ -5,14 +5,65 @@ var broad_noise: FastNoiseLite
 var detail_noise: FastNoiseLite
 var ridge_noise: FastNoiseLite
 var moisture_noise: FastNoiseLite
+var warp_x_noise: FastNoiseLite
+var warp_z_noise: FastNoiseLite
 
 
-func configure(radius: float, broad: FastNoiseLite, detail: FastNoiseLite, ridge: FastNoiseLite, moisture: FastNoiseLite) -> void:
+func configure_from_seed(seed_value: int, radius: float) -> void:
+	var broad: FastNoiseLite = FastNoiseLite.new()
+	broad.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	broad.frequency = 0.012
+	broad.fractal_type = FastNoiseLite.FRACTAL_FBM
+	broad.fractal_octaves = 4
+	broad.fractal_lacunarity = 2.0
+	broad.fractal_gain = 0.48
+	broad.seed = seed_value
+
+	var detail: FastNoiseLite = FastNoiseLite.new()
+	detail.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	detail.frequency = 0.072
+	detail.seed = seed_value + 101
+
+	var ridge: FastNoiseLite = FastNoiseLite.new()
+	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	ridge.frequency = 0.010
+	ridge.fractal_type = FastNoiseLite.FRACTAL_FBM
+	ridge.fractal_octaves = 3
+	ridge.fractal_gain = 0.52
+	ridge.seed = seed_value + 211
+
+	var moisture: FastNoiseLite = FastNoiseLite.new()
+	moisture.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	moisture.frequency = 0.008
+	moisture.fractal_type = FastNoiseLite.FRACTAL_FBM
+	moisture.fractal_octaves = 3
+	moisture.seed = seed_value + 307
+
+	var warp_x: FastNoiseLite = FastNoiseLite.new()
+	warp_x.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	warp_x.frequency = 0.0052
+	warp_x.fractal_type = FastNoiseLite.FRACTAL_FBM
+	warp_x.fractal_octaves = 2
+	warp_x.seed = seed_value + 401
+
+	var warp_z: FastNoiseLite = FastNoiseLite.new()
+	warp_z.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	warp_z.frequency = 0.0047
+	warp_z.fractal_type = FastNoiseLite.FRACTAL_FBM
+	warp_z.fractal_octaves = 2
+	warp_z.seed = seed_value + 503
+
+	configure(radius, broad, detail, ridge, moisture, warp_x, warp_z)
+
+
+func configure(radius: float, broad: FastNoiseLite, detail: FastNoiseLite, ridge: FastNoiseLite, moisture: FastNoiseLite, warp_x: FastNoiseLite, warp_z: FastNoiseLite) -> void:
 	world_radius = radius
 	broad_noise = broad
 	detail_noise = detail
 	ridge_noise = ridge
 	moisture_noise = moisture
+	warp_x_noise = warp_x
+	warp_z_noise = warp_z
 
 
 func river_center(z: float) -> float:
@@ -26,13 +77,21 @@ func smooth_range(edge_a: float, edge_b: float, value: float) -> float:
 
 func _base_height_at(x: float, z: float) -> float:
 	var distance_from_basin: float = Vector2(x - 8.0, z).length()
-	var basin: float = -1.35 * (1.0 - clampf(distance_from_basin / 84.0, 0.0, 1.0))
-	var broad: float = broad_noise.get_noise_2d(x, z) * 3.25
-	var detail: float = detail_noise.get_noise_2d(x, z) * 0.34
-	var ridge_signal: float = 1.0 - absf(ridge_noise.get_noise_2d(x, z))
+	var basin: float = -1.45 * (1.0 - clampf(distance_from_basin / 86.0, 0.0, 1.0))
+	# Two decorrelated, low-frequency warp fields bend the broad and ridged
+	# landforms so the valley does not read as evenly scaled noise blobs.
+	var warped_x: float = x + warp_x_noise.get_noise_2d(x, z) * 5.5
+	var warped_z: float = z + warp_z_noise.get_noise_2d(x, z) * 5.5
+	var broad: float = broad_noise.get_noise_2d(warped_x, warped_z) * 3.25
+	var detail: float = detail_noise.get_noise_2d(x, z) * 0.26
+	var ridge_signal: float = 1.0 - absf(ridge_noise.get_noise_2d(warped_x * 0.90, warped_z * 0.90))
 	var ridge_mask: float = smooth_range(34.0, 88.0, distance_from_basin)
 	var ridges: float = pow(clampf(ridge_signal, 0.0, 1.0), 2.35) * 4.4 * ridge_mask
-	return basin + broad + detail + ridges
+	# A low, continuous perimeter shoulder closes the playable basin naturally.
+	var perimeter_distance: float = Vector2(x, z).length()
+	var perimeter_mask: float = smooth_range(world_radius * 0.76, world_radius * 0.99, perimeter_distance)
+	var perimeter_rise: float = pow(perimeter_mask, 1.25) * 2.25
+	return basin + broad + detail + ridges + perimeter_rise
 
 
 func height_at(x: float, z: float) -> float:
@@ -44,6 +103,9 @@ func height_at(x: float, z: float) -> float:
 	# independent broad noise could leave one bank lower than the waterline.
 	var corridor_blend: float = (1.0 - smooth_range(5.0, 14.0, river_distance)) * 0.82
 	var coherent_base: float = lerpf(local_base, river_base, corridor_blend)
+	# The starter clearing is a gently levelled meadow pad, not a flat platform.
+	var spawn_pad_blend: float = 1.0 - smooth_range(4.5, 10.5, Vector2(x, z).length())
+	coherent_base = lerpf(coherent_base, _base_height_at(0.0, 0.0), spawn_pad_blend)
 	# Landmark foundations are deliberately level pads with broad, natural transitions.
 	var shrine_anchor: Vector2 = Vector2(48.0, -49.0)
 	var shrine_blend: float = 1.0 - smooth_range(4.0, 9.0, Vector2(x, z).distance_to(shrine_anchor))
@@ -57,7 +119,12 @@ func height_at(x: float, z: float) -> float:
 	return coherent_base + channel + waterfall_drop
 
 func moisture_at(x: float, z: float) -> float:
-	return clampf(moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5, 0.0, 1.0)
+	var base_moisture: float = moisture_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	var river_distance: float = absf(x - river_center(z))
+	var river_wetness: float = (1.0 - smooth_range(4.0, 25.0, river_distance)) * 0.28
+	var basin_distance: float = Vector2(x - 8.0, z).length()
+	var lowland_wetness: float = (1.0 - smooth_range(34.0, 90.0, basin_distance)) * 0.07
+	return clampf(base_moisture * 0.78 + river_wetness + lowland_wetness, 0.0, 1.0)
 
 
 func surface_normal(x: float, z: float, sample_step: float = 0.5) -> Vector3:
@@ -78,6 +145,8 @@ func terrain_color(x: float, z: float, elevation: float, local_slope: float = -1
 	var meadow: Color = Color(0.13, 0.23, 0.15).lerp(Color(0.30, 0.40, 0.23), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
 	var damp_moss: Color = Color(0.10, 0.22, 0.17)
 	var ground: Color = meadow.lerp(damp_moss, moisture * 0.34)
+	var spawn_clearing: float = 1.0 - smooth_range(5.0, 15.0, Vector2(x, z).length())
+	ground = ground.lerp(Color(0.23, 0.32, 0.18), spawn_clearing * 0.42)
 	var river_distance: float = absf(x - river_center(z))
 	var bank_blend: float = (1.0 - smooth_range(3.8, 8.5, river_distance)) * 0.42
 	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)

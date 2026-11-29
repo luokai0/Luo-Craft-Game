@@ -1,7 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
-const WORLD_GENERATION_VERSION: int = 4
+const WORLD_GENERATION_VERSION: int = 5
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
@@ -15,10 +15,6 @@ const WORLD_RADIUS: float = 92.0
 const TERRAIN_SEGMENTS: int = 256
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-var terrain_noise: FastNoiseLite = FastNoiseLite.new()
-var detail_noise: FastNoiseLite = FastNoiseLite.new()
-var ridge_noise: FastNoiseLite = FastNoiseLite.new()
-var moisture_noise: FastNoiseLite = FastNoiseLite.new()
 var terrain_sampler: RefCounted
 var trail_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
@@ -121,29 +117,8 @@ func _ready() -> void:
 	if OS.has_feature("android"):
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 	rng.seed = WORLD_SEED
-	terrain_noise.seed = WORLD_SEED
-	terrain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	terrain_noise.frequency = 0.012
-	terrain_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	terrain_noise.fractal_octaves = 4
-	terrain_noise.fractal_lacunarity = 2.0
-	terrain_noise.fractal_gain = 0.48
-	detail_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	detail_noise.frequency = 0.072
-	detail_noise.seed = WORLD_SEED + 101
-	ridge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	ridge_noise.frequency = 0.010
-	ridge_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	ridge_noise.fractal_octaves = 3
-	ridge_noise.fractal_gain = 0.52
-	ridge_noise.seed = WORLD_SEED + 211
-	moisture_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	moisture_noise.frequency = 0.008
-	moisture_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	moisture_noise.fractal_octaves = 3
-	moisture_noise.seed = WORLD_SEED + 307
 	terrain_sampler = TerrainSampler.new()
-	terrain_sampler.configure(WORLD_RADIUS, terrain_noise, detail_noise, ridge_noise, moisture_noise)
+	terrain_sampler.configure_from_seed(WORLD_SEED, WORLD_RADIUS)
 	_create_materials()
 	_load_nature_models()
 	_create_world_environment()

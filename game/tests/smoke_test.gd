@@ -1,6 +1,7 @@
 extends SceneTree
 
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
+const TerrainSampler = preload("res://scripts/world/terrain_sampler.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -17,6 +18,7 @@ func _run() -> void:
 	for _physics_step in range(30):
 		await physics_frame
 	var failures: Array[String] = []
+	_run_terrain_seed_sweep(failures)
 	# A syntactically valid but structurally corrupt primary save must not mask
 	# a valid rotating backup. This protects players after interrupted writes.
 	var recovery_path: String = "user://save_recovery_test.json"
@@ -606,7 +608,7 @@ func _run() -> void:
 		failures.append("version 7 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
-	if int(save_data.get("world_generation_version", 0)) != 4:
+	if int(save_data.get("world_generation_version", 0)) != 5:
 		failures.append("world generation version was not written")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")
@@ -615,3 +617,56 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 		quit(1)
+
+
+
+func _run_terrain_seed_sweep(failures: Array[String]) -> void:
+	var unique_signatures: Dictionary = {}
+	var seed_failure_count: int = 0
+	var sample_points: Array[Vector2] = [
+		Vector2(0.0, 0.0), Vector2(48.0, -49.0), Vector2(-43.0, 34.0),
+		Vector2(78.0, 72.0), Vector2(-72.0, -64.0), Vector2(20.0, 42.0),
+		Vector2(-38.0, -12.0), Vector2(61.0, 24.0), Vector2(-12.0, 73.0)
+	]
+	for seed_index in range(200):
+		var seed_value: int = seed_index + 1
+		var candidate: RefCounted = TerrainSampler.new()
+		candidate.call("configure_from_seed", seed_value, 92.0)
+		var signature: String = ""
+		var seed_failed: bool = false
+		for point in sample_points:
+			var elevation: float = float(candidate.call("height_at", point.x, point.y))
+			if is_nan(elevation) or is_inf(elevation):
+				seed_failed = true
+				break
+			signature += "%d|" % roundi(elevation * 1000.0)
+			var normal: Vector3 = candidate.call("surface_normal", point.x, point.y)
+			if normal.y <= 0.0 or is_nan(normal.length()) or is_inf(normal.length()):
+				seed_failed = true
+				break
+		var spawn_slope: float = float(candidate.call("slope_at", 0.0, 0.0))
+		var shrine_slope: float = float(candidate.call("slope_at", 48.0, -49.0))
+		var circle_slope: float = float(candidate.call("slope_at", -43.0, 34.0))
+		if spawn_slope > 0.03 or shrine_slope > 0.03 or circle_slope > 0.03:
+			seed_failed = true
+		var river_x: float = float(candidate.call("river_center", 0.0))
+		var channel_height: float = float(candidate.call("height_at", river_x, 0.0))
+		var bank_height: float = float(candidate.call("height_at", river_x + 5.5, 0.0))
+		if bank_height < channel_height + 0.25:
+			seed_failed = true
+		if seed_index % 25 == 0:
+			var replay: RefCounted = TerrainSampler.new()
+			replay.call("configure_from_seed", seed_value, 92.0)
+			var replay_height: float = float(replay.call("height_at", 17.25, -31.5))
+			var original_height: float = float(candidate.call("height_at", 17.25, -31.5))
+			if absf(replay_height - original_height) > 0.000001:
+				seed_failed = true
+		if seed_failed:
+			seed_failure_count += 1
+		else:
+			unique_signatures[signature] = true
+	if seed_failure_count > 0:
+		failures.append("terrain seed sweep found %d invalid seeds out of 200" % seed_failure_count)
+	if unique_signatures.size() < 190:
+		failures.append("terrain seed sweep produced too few distinct maps: %d/200" % unique_signatures.size())
+	print("TERRAIN_SEED_SWEEP seeds=200 unique=%d failures=%d" % [unique_signatures.size(), seed_failure_count])
