@@ -73,6 +73,19 @@ func _run() -> void:
 			break
 	if game.get_node_or_null("World/ValleyTerrain") == null:
 		failures.append("terrain was not created")
+	else:
+		var terrain_surface_visual: MeshInstance3D = game.get_node("World/ValleyTerrain/TerrainSurface") as MeshInstance3D
+		if not (terrain_surface_visual.material_override is ShaderMaterial):
+			failures.append("terrain is missing its procedural ground-detail material")
+		else:
+			var terrain_shader_material: ShaderMaterial = terrain_surface_visual.material_override as ShaderMaterial
+			if terrain_shader_material.shader == null:
+				failures.append("procedural terrain shader resource failed to load")
+		var terrain_surface_arrays: Array = (terrain_surface_visual.mesh as ArrayMesh).surface_get_arrays(0)
+		var terrain_surface_vertices: PackedVector3Array = terrain_surface_arrays[Mesh.ARRAY_VERTEX]
+		var terrain_surface_uvs: PackedVector2Array = terrain_surface_arrays[Mesh.ARRAY_TEX_UV]
+		if terrain_surface_uvs.size() != terrain_surface_vertices.size():
+			failures.append("terrain world-space UVs are missing or misaligned with its heightfield vertices")
 	if game.get_node_or_null("World/Player") == null:
 		failures.append("player was not created")
 	var configured_orientation: int = int(ProjectSettings.get_setting("display/window/handheld/orientation", 1))

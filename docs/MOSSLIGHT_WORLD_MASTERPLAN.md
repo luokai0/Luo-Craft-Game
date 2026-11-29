@@ -691,3 +691,12 @@ These are implementation choices, not claims of physical-device performance. The
 
 
 **Join refinement:** subdivision is adaptive rather than uniform. The forest approach/exit curves receive eight Catmull–Rom samples per authored segment; the bridge approach, crossing and exit retain their original single miter sections. This avoids introducing tiny twisted quads immediately beside the sharp bridge-corner miters while still smoothing the long approach arcs.
+
+
+### 11.8 Procedural terrain surface material
+
+- Retain terrain biome colors as vertex color; add a shared Compatibility-safe spatial material that layers two inexpensive world-space value-noise scales over those colors.
+- Use world-space planar UVs derived from the terrain's X/Z coordinates, so the detail does not stretch or restart at grid cells.
+- Keep the shader opaque, texture-free and low instruction-count: no screen reads, refraction, discard, alpha blending or per-pixel branches.
+- Preserve the existing color masks for meadow, wet moss, riverbank soil and exposed rock; the shader adds restrained tonal/roughness variation rather than replacing the biome palette.
+- Validate one UV per terrain vertex, shader resource assignment and explicit shader compilation in CI. CI must fail if the Godot shader compiler emits a shader error.

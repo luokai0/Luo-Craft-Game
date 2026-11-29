@@ -41,7 +41,13 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path game --import
       - name: Compile all spatial shaders
-        run: godot --headless --path game --script res://tests/compile_shaders.gd
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path game --script res://tests/compile_shaders.gd 2>&1 | tee "$RUNNER_TEMP/luo-shaders.log"
+          if grep -nE "SHADER ERROR|Shader compilation failed" "$RUNNER_TEMP/luo-shaders.log"; then
+            exit 1
+          fi
       - name: Run smoke test
         run: godot --headless --path game --script res://tests/smoke_test.gd
 

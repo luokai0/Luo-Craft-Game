@@ -11,8 +11,8 @@ func _initialize() -> void:
 			continue
 		# Shader compilation is lazy. Requesting the uniform list forces the
 		# Godot shader compiler to validate the source in the headless renderer.
-		shader.get_shader_uniform_list()
-		print("SHADER_COMPILE_REQUESTED ", shader_path)
+		var uniforms: Array[Dictionary] = shader.get_shader_uniform_list()
+		print("SHADER_COMPILE_REQUESTED ", shader_path, " uniforms=", uniforms.size())
 	if shader_paths.is_empty():
 		failures.append("No .gdshader files were found")
 	if failures.is_empty():

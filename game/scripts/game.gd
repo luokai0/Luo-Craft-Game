@@ -94,7 +94,7 @@ var is_inventory_open: bool = false
 var is_paused: bool = false
 var move_speed: float = 5.2
 
-var grass_material: StandardMaterial3D
+var grass_material: ShaderMaterial
 var trunk_material: StandardMaterial3D
 var leaf_material: StandardMaterial3D
 var canopy_materials: Array[StandardMaterial3D] = []
@@ -348,8 +348,10 @@ func _load_nature_models() -> void:
 
 
 func _create_materials() -> void:
-	grass_material = _material(Color.WHITE, 0.96)
-	grass_material.vertex_color_use_as_albedo = true
+	grass_material = ShaderMaterial.new()
+	grass_material.shader = load("res://shaders/terrain_ground.gdshader") as Shader
+	grass_material.set_shader_parameter("macro_scale", 0.24)
+	grass_material.set_shader_parameter("micro_scale", 2.4)
 	trunk_material = _material(Color(0.30, 0.19, 0.11), 0.9)
 	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
 	canopy_materials = [
@@ -504,6 +506,7 @@ func _create_terrain() -> void:
 			var sample_index: int = z_index * row_width + x_index
 			var elevation: float = height_samples[sample_index]
 			var local_slope: float = terrain_sampler.slope_from_grid(height_samples, row_width, x_index, z_index, step)
+			surface.set_uv(Vector2(sample_x * 0.10, sample_z * 0.10))
 			surface.set_color(_terrain_color(sample_x, sample_z, elevation, local_slope))
 			surface.add_vertex(Vector3(sample_x, elevation, sample_z))
 	# Preserve the original triangle winding while referencing the shared grid.
