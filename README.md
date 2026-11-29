@@ -11,7 +11,8 @@ Current playable slice: **Mosslight Valley**
 
 - Third-person character controller, collision-aware SpringArm camera and touch joystick.
 - Five roaming deer with simple flee/wander AI and wind-driven tree/campfire motion.
-- Seeded valley terrain with vertex-color elevation variation, a curved river mesh, instanced meadow grass, forest, stone deposits and forage.
+- Seeded valley terrain with a carved meandering river, Mosslight Falls, a walkable timber bridge, an authored trail, the Wayfinder Shrine and Whispering Stone Circle.
+- Clustered broadleaf/conifer forests with textured Quaternius CC0 trees, bushes, berries and rocks; instanced ferns, moss carpets, fallen logs, river reeds, pebble banks, grass and wildflowers.
 - Dynamic dawn/day/dusk/night sky, ambient light and fog color.
 - Resource gathering for wood, stone, fiber and edible berries, with timed biome regrowth after harvesting.
 - Data-driven `.tres` recipes for a stone axe, workbench-gated stone pickaxe and field torch.
@@ -33,7 +34,7 @@ Current playable slice: **Mosslight Valley**
 3. Run the project.
 4. For Android, install the Android export templates and configure the Android SDK/JDK in Editor Settings, then export the **Android** preset.
 
-The project uses the Compatibility renderer for broader Android device coverage. The Android APK embeds a custom vector-coded Luo Craft launcher icon with legacy, adaptive and themed variants. The APK bundles all four common Android CPU ABIs; CI verifies the native runtime libraries and launches the exported APK in an Android 15 emulator before publishing. Art is currently built from original procedural primitives; no third-party game assets are bundled.
+The project uses the Compatibility renderer for broader Android device coverage. The Android APK embeds a custom vector-coded Luo Craft launcher icon with legacy, adaptive and themed variants. The APK bundles all four common Android CPU ABIs; CI verifies the native runtime libraries and launches the exported APK in an Android 15 emulator before publishing. The world mixes original procedural terrain, landmarks and foliage systems with a small, hash-pinned selection of Quaternius Ultimate Nature Pack models under CC0-1.0. Run `bash game/scripts/fetch_nature_assets.sh` before opening the project locally; CI does this automatically. The game has no runtime network dependency.
 
 ## Controls
 
@@ -67,4 +68,4 @@ Every successful Android APK build is intended to be attached to a GitHub Releas
 
 ## Quality status
 
-This is the first playable foundation, not a claim of finished AAA quality. Next priorities: validate the build in CI, improve terrain and character art, add animation/audio/creatures, deepen building and ecology systems, and test on physical Android devices.
+This is the first playable foundation, not a claim of finished AAA quality. Next priorities: replace remaining procedural player/deer/structure prototypes with coherent authored asset families, refine character animation and audio, deepen building and ecology systems, and test on physical Android devices.

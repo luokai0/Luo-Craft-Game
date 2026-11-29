@@ -101,6 +101,8 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
           godot --version
+      - name: Import project assets for Android export
+        run: godot --headless --editor --path game --import
       - name: Export and verify Android APK
         working-directory: game
         run: |

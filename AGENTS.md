@@ -18,6 +18,8 @@ Upstream skill files are third-party material. Preserve Apache-2.0 attribution a
 - Profile representative Android hardware. Establish frame-time, memory, thermal, battery, loading and APK-size budgets.
 - Touch-first UX, safe areas, scalable UI, readable text, accessibility and configurable graphics are release requirements.
 - Track source, license, attribution and modifications for every external asset.
+- Before editor import, export or smoke testing, run `bash game/scripts/fetch_nature_assets.sh`; it downloads the pinned CC0 GLBs and verifies Git blob hashes. CI runs this automatically in both validation and Android jobs.
+- Keep the asset source commit and expected hashes pinned. Never switch to an unverified asset mirror or runtime download.
 - Prefer deterministic seeded generation and versioned save data.
 - Do not claim AAA quality from a prototype. Earn quality through content, animation, sound, systemic depth, QA and sustained performance.
 
