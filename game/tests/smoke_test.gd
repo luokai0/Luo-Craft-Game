@@ -41,8 +41,6 @@ func _run() -> void:
 	var spawned_player: CharacterBody3D = game.get_node("World/Player") as CharacterBody3D
 	var terrain_body: StaticBody3D = game.get_node("World/ValleyTerrain") as StaticBody3D
 	var terrain_collision: CollisionShape3D = terrain_body.get_node_or_null("TerrainCollision") as CollisionShape3D
-	print("GROUND_DIAGNOSTIC terrain_children=", terrain_body.get_child_count(), " names=", terrain_body.get_children().map(func(child): return child.name))
-	print("GROUND_DIAGNOSTIC terrain_layer=", terrain_body.collision_layer, " player_mask=", spawned_player.collision_mask, " player_y=", spawned_player.position.y, " floor=", spawned_player.is_on_floor())
 	if terrain_collision == null or terrain_collision.shape == null:
 		failures.append("valley terrain has no active collision shape")
 	if (terrain_body.collision_layer & 1) == 0 or (spawned_player.collision_mask & 1) == 0:

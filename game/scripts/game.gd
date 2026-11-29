@@ -427,14 +427,27 @@ func _create_terrain() -> void:
 	terrain_visual.mesh = terrain_mesh
 	terrain_visual.material_override = grass_material
 	terrain_body.add_child(terrain_visual)
+	# The world is a sampled heightfield, so use a native heightmap collider
+	# instead of a large one-sided concave triangle mesh. This gives Jolt a
+	# stable, continuous ground surface on Android and desktop.
+	var heightmap: HeightMapShape3D = HeightMapShape3D.new()
+	heightmap.map_width = segments + 1
+	heightmap.map_depth = segments + 1
+	var height_samples := PackedFloat32Array()
+	height_samples.resize((segments + 1) * (segments + 1))
+	for z_index in range(segments + 1):
+		for x_index in range(segments + 1):
+			var sample_x: float = -extent + float(x_index) * step
+			var sample_z: float = -extent + float(z_index) * step
+			height_samples[z_index * (segments + 1) + x_index] = _height_at(sample_x, sample_z)
+	heightmap.map_data = height_samples
 	var terrain_collision: CollisionShape3D = CollisionShape3D.new()
 	terrain_collision.name = "TerrainCollision"
-	terrain_collision.shape = terrain_mesh.create_trimesh_shape()
+	terrain_collision.shape = heightmap
+	terrain_collision.scale = Vector3(step, 1.0, step)
 	terrain_collision.disabled = false
 	terrain_body.add_child(terrain_collision)
 	world_root.add_child(terrain_body)
-	if terrain_collision.shape == null:
-		push_error("VALLEY_TERRAIN_COLLISION_SHAPE_CREATION_FAILED")
 
 func _terrain_color(x: float, z: float, elevation: float) -> Color:
 	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
