@@ -6,8 +6,8 @@ uniform vec4 shallow_color : source_color = vec4(0.16, 0.48, 0.52, 0.72);
 uniform float flow_speed = 0.035;
 
 void fragment() {
-	vec2 flow_a = UV + vec2(0.0, TIME * flow_speed);
-	vec2 flow_b = UV * vec2(1.7, 0.82) - vec2(0.0, TIME * flow_speed * 0.57);
+	vec2 flow_a = UV + vec2(TIME * flow_speed, 0.0);
+	vec2 flow_b = UV * vec2(1.7, 0.82) - vec2(TIME * flow_speed * 0.57, 0.0);
 	float ripple_a = sin(flow_a.x * 8.0 + flow_a.y * 2.0);
 	float ripple_b = sin(flow_b.x * 13.0 - flow_b.y * 3.2);
 	float ripple = (ripple_a + ripple_b) * 0.5;

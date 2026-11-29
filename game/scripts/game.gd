@@ -17,6 +17,7 @@ const TERRAIN_SEGMENTS: int = 256
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var terrain_sampler: RefCounted
 var trail_points: Array[Vector2] = []
+var trail_surface_points: Array[Vector2] = []
 var forest_tree_points: Array[Vector2] = []
 var ridge_rock_points: Array[Vector2] = []
 var river_plant_points: Array[Vector2] = []
@@ -736,24 +737,28 @@ func _create_world_landmarks() -> void:
 func _create_trail() -> void:
 	if trail_points.size() < 2:
 		return
+	trail_surface_points = _build_trail_centerline()
+	if trail_surface_points.size() < 2:
+		return
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half_width: float = 1.28
 	var miter_limit: float = 2.0
-	# One cross-section per authored point. The summed edge normals form a
-	# miter join, keeping both trail edges continuous through every bend.
-	for point_index in range(trail_points.size()):
-		var center: Vector2 = trail_points[point_index]
+	var sample_count: int = trail_surface_points.size()
+	# Build a dense, ground-following ribbon. The river crossing and its two
+	# approaches remain straight so the path meets the bridge perpendicular.
+	for point_index in range(sample_count):
+		var center: Vector2 = trail_surface_points[point_index]
 		var side: Vector2
 		if point_index == 0:
-			var first_direction: Vector2 = (trail_points[1] - center).normalized()
-			side = Vector2(-first_direction.y, first_direction.x)
-		elif point_index == trail_points.size() - 1:
-			var last_direction: Vector2 = (center - trail_points[point_index - 1]).normalized()
-			side = Vector2(-last_direction.y, last_direction.x)
+			var first_direction: Vector2 = (trail_surface_points[1] - center).normalized()
+			side = Vector2(-first_direction.y, first_direction.x) * half_width
+		elif point_index == sample_count - 1:
+			var last_direction: Vector2 = (center - trail_surface_points[point_index - 1]).normalized()
+			side = Vector2(-last_direction.y, last_direction.x) * half_width
 		else:
-			var incoming: Vector2 = (center - trail_points[point_index - 1]).normalized()
-			var outgoing: Vector2 = (trail_points[point_index + 1] - center).normalized()
+			var incoming: Vector2 = (center - trail_surface_points[point_index - 1]).normalized()
+			var outgoing: Vector2 = (trail_surface_points[point_index + 1] - center).normalized()
 			var incoming_side: Vector2 = Vector2(-incoming.y, incoming.x)
 			var outgoing_side: Vector2 = Vector2(-outgoing.y, outgoing.x)
 			var miter_sum: Vector2 = incoming_side + outgoing_side
@@ -764,8 +769,6 @@ func _create_trail() -> void:
 				var projection: float = maxf(absf(miter_direction.dot(outgoing_side)), 0.001)
 				var miter_length: float = minf(half_width / projection, half_width * miter_limit)
 				side = miter_direction * miter_length
-		if point_index == 0 or point_index == trail_points.size() - 1:
-			side *= half_width
 		var left_x: float = center.x + side.x
 		var left_z: float = center.y + side.y
 		var right_x: float = center.x - side.x
@@ -774,8 +777,8 @@ func _create_trail() -> void:
 		surface.add_vertex(Vector3(left_x, _height_at(left_x, left_z) + 0.12, left_z))
 		surface.set_color(Color(0.31, 0.27, 0.19))
 		surface.add_vertex(Vector3(right_x, _height_at(right_x, right_z) + 0.12, right_z))
-	# Connect consecutive mitered cross-sections into one continuous ribbon.
-	for segment_index in range(trail_points.size() - 1):
+	# Connect consecutive cross-sections into one continuous, indexed ribbon.
+	for segment_index in range(sample_count - 1):
 		var left_top: int = segment_index * 2
 		var right_top: int = left_top + 1
 		var left_bottom: int = left_top + 2
@@ -791,7 +794,32 @@ func _create_trail() -> void:
 	trail.name = "MosslightTrail"
 	trail.mesh = surface.commit()
 	trail.material_override = trail_material
+	trail.set_meta("sample_points", trail_surface_points.duplicate())
 	world_root.add_child(trail)
+
+
+func _build_trail_centerline() -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	const SUBDIVISIONS: int = 8
+	for segment_index in range(trail_points.size() - 1):
+		var p1: Vector2 = trail_points[segment_index]
+		var p2: Vector2 = trail_points[segment_index + 1]
+		var p0: Vector2 = trail_points[maxi(0, segment_index - 1)]
+		var p3: Vector2 = trail_points[mini(trail_points.size() - 1, segment_index + 2)]
+		# Keep the three-part bridge approach/crossing/exit geometry straight.
+		var preserve_route_line: bool = segment_index >= 2 and segment_index <= 5
+		for subdivision in range(SUBDIVISIONS):
+			var t: float = float(subdivision) / float(SUBDIVISIONS)
+			var sample: Vector2 = p1.lerp(p2, t) if preserve_route_line else _catmull_rom_2d(p0, p1, p2, p3, t)
+			result.append(sample)
+	result.append(trail_points[trail_points.size() - 1])
+	return result
+
+
+func _catmull_rom_2d(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
+	var t2: float = t * t
+	var t3: float = t2 * t
+	return (p1 * 2.0 + (p2 - p0) * t + (p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3) * t2 + (-p0 + p1 * 3.0 - p2 * 3.0 + p3) * t3) * 0.5
 
 func _add_box_collision(body: StaticBody3D, size: Vector3, local_position: Vector3) -> CollisionShape3D:
 	var collision: CollisionShape3D = CollisionShape3D.new()
@@ -1237,12 +1265,13 @@ func _is_forest_detail_point_valid(point: Vector2, trail_clearance: float = 4.0,
 
 
 func _distance_to_trail(point: Vector2) -> float:
-	if trail_points.size() < 2:
+	var path_points: Array[Vector2] = trail_surface_points if trail_surface_points.size() > 1 else trail_points
+	if path_points.size() < 2:
 		return INF
 	var nearest: float = INF
-	for i in range(trail_points.size() - 1):
-		var start: Vector2 = trail_points[i]
-		var segment: Vector2 = trail_points[i + 1] - start
+	for i in range(path_points.size() - 1):
+		var start: Vector2 = path_points[i]
+		var segment: Vector2 = path_points[i + 1] - start
 		var t: float = clampf((point - start).dot(segment) / maxf(0.001, segment.length_squared()), 0.0, 1.0)
 		nearest = minf(nearest, point.distance_to(start + segment * t))
 	return nearest

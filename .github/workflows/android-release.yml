@@ -40,6 +40,8 @@ jobs:
           godot --version
       - name: Import project
         run: godot --headless --editor --path game --import
+      - name: Compile all spatial shaders
+        run: godot --headless --path game --script res://tests/compile_shaders.gd
       - name: Run smoke test
         run: godot --headless --path game --script res://tests/smoke_test.gd
 

@@ -678,3 +678,13 @@ These are implementation choices, not claims of physical-device performance. The
 - Derive moisture from an independent moisture field plus a restrained river-bank and lowland influence. This makes wetness masks respond to geography rather than unrelated noise alone.
 - Increment world generation version from 4 to 5 because the land surface changes. Existing save migration already preserves inventory, survival progress and placed structures while grounding the player and rebuilding world-dependent resource state on the new terrain.
 - Add a 200-seed headless sweep for finite elevations/normals, flat spawn and landmark pads, a carved river channel, repeatability and distinct terrain signatures. Keep the production world seed fixed at 734921.
+
+
+### 11.7 Ground-path continuity and directional river flow
+
+- Densify the authored trail into eight samples per waypoint segment using a bounded Catmull–Rom centerline on the forest approaches.
+- Keep the west-bank bridge approach, perpendicular bridge crossing and east-bank exit straight. The bridge remains the geometric anchor; smoothing must not bend the player off its deck.
+- Build a single miter-joined ribbon from the dense centerline, clamp miter length, sample terrain height at every edge vertex and retain all authored waypoints exactly.
+- Use the generated centerline for vegetation/resource exclusion distances so the visual trail and scatter-clearance logic agree.
+- Correct the river shader's time scroll to follow the longitudinal U axis. U increases with river row/z, while V spans the channel width; the old shader moved the wave pattern across the river.
+- Add a dedicated headless shader compile runner and execute it in CI after import. Resource loading alone does not force Godot's lazy shader compiler to validate source.

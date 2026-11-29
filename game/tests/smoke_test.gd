@@ -253,6 +253,9 @@ func _run() -> void:
 		var river_shader_material: ShaderMaterial = game.get("water_material") as ShaderMaterial
 		if river_shader_material.shader == null:
 			failures.append("river water shader resource failed to load")
+	var river_shader_source: String = FileAccess.get_file_as_string("res://shaders/river_water.gdshader")
+	if not river_shader_source.contains("vec2(TIME * flow_speed, 0.0)"):
+		failures.append("river water animation is not flowing along the river's longitudinal UV axis")
 	var river_visual: MeshInstance3D = game.get_node_or_null("World/MosslightRiver") as MeshInstance3D
 	if river_visual == null or not (river_visual.mesh is ArrayMesh):
 		failures.append("river mesh is missing or has no ArrayMesh")
@@ -317,24 +320,35 @@ func _run() -> void:
 		var trail_normals: PackedVector3Array = trail_arrays[Mesh.ARRAY_NORMAL]
 		var trail_indices: PackedInt32Array = trail_arrays[Mesh.ARRAY_INDEX]
 		var authored_trail_points: Array = game.get("trail_points") as Array
-		var trail_point_count: int = authored_trail_points.size()
-		var trail_segment_count: int = trail_point_count - 1
-		var expected_trail_vertices: int = trail_point_count * 2
-		var expected_trail_indices: int = trail_segment_count * 6
+		var trail_samples: Array = trail_visual.get_meta("sample_points", []) as Array
+		var trail_sample_count: int = trail_samples.size()
+		var expected_trail_vertices: int = trail_sample_count * 2
+		var expected_trail_indices: int = (trail_sample_count - 1) * 6
+		if trail_sample_count <= authored_trail_points.size() * 4:
+			failures.append("trail was not subdivided into a smooth ground-following centerline")
 		if trail_vertices.size() != expected_trail_vertices or trail_indices.size() != expected_trail_indices:
-			failures.append("trail is not a single continuous miter-joined ribbon")
+			failures.append("trail is not a single continuous, densely sampled miter-joined ribbon")
 		else:
-			for point_index in range(trail_point_count):
-				var authored_point: Vector2 = authored_trail_points[point_index]
-				var left_vertex: Vector3 = trail_vertices[point_index * 2]
-				var right_vertex: Vector3 = trail_vertices[point_index * 2 + 1]
+			for sample_index in range(trail_sample_count):
+				var sample_point: Vector2 = trail_samples[sample_index]
+				var left_vertex: Vector3 = trail_vertices[sample_index * 2]
+				var right_vertex: Vector3 = trail_vertices[sample_index * 2 + 1]
 				var cross_section_center: Vector2 = Vector2((left_vertex.x + right_vertex.x) * 0.5, (left_vertex.z + right_vertex.z) * 0.5)
-				if cross_section_center.distance_to(authored_point) > 0.001:
-					failures.append("trail miter join drifted away from authored waypoint %d" % point_index)
-				var left_offset: float = Vector2(left_vertex.x - authored_point.x, left_vertex.z - authored_point.y).length()
-				var right_offset: float = Vector2(right_vertex.x - authored_point.x, right_vertex.z - authored_point.y).length()
+				if cross_section_center.distance_to(sample_point) > 0.001:
+					failures.append("trail cross-section drifted away from its generated centerline")
+					break
+				var left_offset: float = Vector2(left_vertex.x - sample_point.x, left_vertex.z - sample_point.y).length()
+				var right_offset: float = Vector2(right_vertex.x - sample_point.x, right_vertex.z - sample_point.y).length()
 				if left_offset > 2.56 or right_offset > 2.56 or left_offset < 1.20 or right_offset < 1.20:
-					failures.append("trail miter width exceeded its safe join limit at waypoint %d" % point_index)
+					failures.append("trail miter width exceeded its safe join limit at sample %d" % sample_index)
+					break
+			for authored_value in authored_trail_points:
+				var authored_point: Vector2 = authored_value
+				var nearest_sample: float = INF
+				for sample_value in trail_samples:
+					nearest_sample = minf(nearest_sample, authored_point.distance_to(sample_value))
+				if nearest_sample > 0.001:
+					failures.append("smoothed trail omitted authored waypoint %s" % str(authored_point))
 					break
 		if trail_normals.size() != trail_vertices.size():
 			failures.append("trail smooth-normal data does not match its indexed vertices")
