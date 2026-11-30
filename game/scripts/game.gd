@@ -5,6 +5,7 @@ const WORLD_GENERATION_VERSION: int = 7
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
+const CharacterScreen = preload("res://scripts/ui/character_screen.gd")
 const TerrainSampler = preload("res://scripts/world/terrain_sampler.gd")
 const CRAFTING_RECIPES: Dictionary = {
 	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
@@ -64,6 +65,7 @@ var world_root: Node3D
 var ui_layer: CanvasLayer
 var hud: Control
 var inventory_panel: PanelContainer
+var character_screen: Control
 var inventory_label: Label
 var status_label: Label
 var target_label: Label
