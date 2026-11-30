@@ -3112,7 +3112,7 @@ func _run_tool_action(action: Callable) -> void:
 func _add_item(item_id: String, amount: int) -> void:
 	inventory[item_id] = int(inventory.get(item_id, 0)) + amount
 	if is_instance_valid(character_screen) and is_inventory_open:
-		character_screen.refresh(_character_snapshot())
+		character_screen.call("refresh", _character_snapshot())
 
 func _consume_item(item_id: String, amount: int) -> bool:
 	var current: int = int(inventory.get(item_id, 0))
@@ -3123,7 +3123,7 @@ func _consume_item(item_id: String, amount: int) -> bool:
 
 func _update_inventory_text() -> void:
 	if is_instance_valid(character_screen) and is_inventory_open:
-		character_screen.refresh(_character_snapshot())
+		character_screen.call("refresh", _character_snapshot())
 	if not is_instance_valid(inventory_label):
 		return
 	inventory_label.text = "WOOD          %03d\nSTONE         %03d\nFIBER         %03d\nBERRIES       %03d\nSTONE AXE     %s\nSTONE PICKAXE %s\nFIELD TORCH   %s" % [
@@ -3536,7 +3536,7 @@ func _update_ability_timers(delta: float) -> void:
 	if float(ability_buffs.get("emberlight",0.0)) <= 0.0 and is_instance_valid(ability_light):
 		ability_light.visible = false
 	if is_instance_valid(character_screen) and is_inventory_open:
-		character_screen.refresh(_character_snapshot())
+		character_screen.call("refresh", _character_snapshot())
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -3546,3 +3546,4 @@ func _notification(what: int) -> void:
 		if is_inventory_open:
 			_toggle_inventory()
 		elif is_instance_valid(player):
+			_save_game()
