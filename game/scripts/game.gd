@@ -2604,9 +2604,6 @@ func _style_hud_button(button: Button) -> void:
 func _set_sprinting(enabled: bool) -> void:
 	is_sprinting = enabled
 
-func _set_sprinting(enabled: bool) -> void:
-	is_sprinting = enabled
-
 func _set_joystick(position_on_screen: Vector2) -> void:
 	if not is_instance_valid(joystick_base) or not is_instance_valid(joystick_knob):
 		return

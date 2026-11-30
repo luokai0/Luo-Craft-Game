@@ -289,7 +289,7 @@ func _run() -> void:
 		failures.append("floating joystick did not map thumb travel to movement input")
 	var player_position_before_touch_move: Vector3 = spawned_player.global_position
 	for _move_step in range(8):
-		game.call("_physics_process", 1.0 / 60.0)
+		await physics_frame
 	if spawned_player.global_position.distance_to(player_position_before_touch_move) < 0.08:
 		failures.append("touch joystick input did not move the actual CharacterBody3D")
 	move_touch.pressed = false
@@ -297,16 +297,20 @@ func _run() -> void:
 	if int(game.get("active_joystick_touch")) != -1 or Vector2(game.get("joystick_vector")).length() > 0.001:
 		failures.append("movement touch release did not clear joystick input")
 	# Jump is buffered then consumed by the physics controller while grounded.
+	spawned_player.global_position = Vector3(0.0, spawn_height + 0.20, 0.0)
 	spawned_player.velocity = Vector3.ZERO
 	game.set("jump_buffer_remaining", 0.0)
+	await physics_frame
 	game.call("_jump")
 	if float(game.get("jump_buffer_remaining")) <= 0.0:
 		failures.append("jump button did not set the jump input buffer")
-	game.call("_physics_process", 1.0 / 60.0)
+	await physics_frame
 	if spawned_player.velocity.y < 6.5:
 		failures.append("grounded buffered jump did not reach the player body")
+	spawned_player.global_position = Vector3(0.0, spawn_height + 0.20, 0.0)
 	spawned_player.velocity = Vector3.ZERO
 	game.set("jump_buffer_remaining", 0.0)
+	await physics_frame
 	if game.get("action_button") == null or game.get("tools_panel") == null:
 		failures.append("contextual action button or tools tray is missing")
 	if game.get_node_or_null("HUDLayer/MobileHUD/JoystickBase") == null:
