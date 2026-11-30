@@ -180,7 +180,7 @@ func _build() -> void:
   b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   b.text = SLOTS[slot]+"  •  Empty"
   _button(b)
-  b.pressed.connect(func(): unequip_requested.emit(slot))
+  b.pressed.connect(_request_unequip.bind(slot))
   gear.add_child(b)
   gear_buttons[slot] = b
  gear.add_child(_label("Equipped gear changes your real attributes, movement, stamina and survival.",11,MUTED))
@@ -196,7 +196,7 @@ func _build() -> void:
   b.text = str(skill.icon)+"\n"+str(skill.name)
   _button(b,Color("#30251b"))
   var skill_id := str(skill.id)
-  b.pressed.connect(func(): ability_requested.emit(skill_id))
+  b.pressed.connect(_request_ability.bind(skill_id))
   skill_row.add_child(b)
   skill_buttons[skill_id] = b
 
@@ -286,3 +286,9 @@ func _refresh_skills() -> void:
   for skill in SKILLS:
    if str(skill.id)==id:
     b.text = (str(ceilf(left))+"s" if left>0.0 else str(skill.icon))+"\n"+str(skill.name)
+
+func _request_unequip(slot_id: String) -> void:
+ unequip_requested.emit(slot_id)
+
+func _request_ability(ability_id: String) -> void:
+ ability_requested.emit(ability_id)

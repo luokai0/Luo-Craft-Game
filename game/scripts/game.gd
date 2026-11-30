@@ -2555,11 +2555,11 @@ func _create_hud() -> void:
 	character_screen.name = "CharacterScreen"
 	character_screen.visible = false
 	character_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	character_screen.close_requested.connect(_toggle_inventory)
-	character_screen.equip_requested.connect(_equip_item)
-	character_screen.unequip_requested.connect(_unequip_slot)
-	character_screen.use_requested.connect(_use_inventory_item)
-	character_screen.ability_requested.connect(_activate_ability)
+	character_screen.connect("close_requested", _toggle_inventory)
+	character_screen.connect("equip_requested", _equip_item)
+	character_screen.connect("unequip_requested", _unequip_slot)
+	character_screen.connect("use_requested", _use_inventory_item)
+	character_screen.connect("ability_requested", _activate_ability)
 	hud.add_child(character_screen)
 
 
@@ -2696,7 +2696,7 @@ func _interact() -> void:
 	var amount: int = int(node.get_meta("resource_amount", 1))
 	if float(ability_buffs.get("forager",0.0)) > 0.0:
 		amount += 1
-	amount += int(floor(float(character_attributes.get("strength",10)) / 20.0))
+	amount += int(floor(float(character_attributes.get("strength",10) - 10) / 3.0))
 	if resource_type == "wood" and int(inventory.get("axe", 0)) > 0:
 		amount += 2
 	if resource_type == "stone" and int(inventory.get("pickaxe", 0)) > 0:
@@ -2874,15 +2874,15 @@ func _update_survival(delta: float) -> void:
 	mana = minf(max_mana, mana + (1.5 + float(character_attributes.get("intelligence",10)) * 0.08) * delta)
 	if health <= 0.0:
 		_recover_player_to_safe_spawn("YOU RECOVERED AT THE TRAIL SHELTER  •  keep an eye on your needs.")
-		health = 65.0
+		health = minf(max_health, 65.0)
 		hunger = maxf(hunger, 35.0)
 		thirst = maxf(thirst, 35.0)
-		stamina = 100.0
+		stamina = max_stamina
 	survival_ui_timer += delta
 	if survival_ui_timer >= 0.35 and is_instance_valid(survival_label):
 		survival_ui_timer = 0.0
-		survival_label.text = "HP %d   FOOD %d   WATER %d   ENERGY %d" % [
-			int(round(health)), int(round(hunger)), int(round(thirst)), int(round(stamina))
+		survival_label.text = "HP %d/%d  MP %d/%d  FOOD %d  WATER %d  ENERGY %d" % [
+			int(round(health)), int(round(max_health)), int(round(mana)), int(round(max_mana)), int(round(hunger)), int(round(thirst)), int(round(stamina))
 		]
 
 func _build_shelter() -> void:
@@ -3086,7 +3086,7 @@ func _toggle_inventory() -> void:
 		_clear_active_touches()
 	_update_inventory_text()
 	if is_inventory_open:
-		character_screen.refresh(_character_snapshot())
+		character_screen.call("refresh", _character_snapshot())
 
 func _toggle_tools() -> void:
 	is_tools_open = not is_tools_open
