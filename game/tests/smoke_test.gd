@@ -272,6 +272,45 @@ func _run() -> void:
 	game.call("_unhandled_input", hud_touch)
 	if int(game.get("active_look_touch")) != -1:
 		failures.append("camera-look touch was not released")
+	# Left-thumb floating joystick must drive the actual player body, not only its visual knob.
+	var move_touch := InputEventScreenTouch.new()
+	move_touch.index = 4
+	move_touch.position = Vector2(190.0, 520.0)
+	move_touch.pressed = true
+	game.call("_unhandled_input", move_touch)
+	if int(game.get("active_joystick_touch")) != 4:
+		failures.append("left-side touch did not acquire the movement joystick")
+	var move_drag := InputEventScreenDrag.new()
+	move_drag.index = 4
+	move_drag.position = Vector2(250.0, 520.0)
+	move_drag.relative = Vector2(60.0, 0.0)
+	game.call("_unhandled_input", move_drag)
+	if Vector2(game.get("joystick_vector")).x < 0.9:
+		failures.append("floating joystick did not map thumb travel to movement input")
+	var player_position_before_touch_move: Vector3 = spawned_player.global_position
+	for _move_step in range(8):
+		game.call("_physics_process", 1.0 / 60.0)
+	if spawned_player.global_position.distance_to(player_position_before_touch_move) < 0.08:
+		failures.append("touch joystick input did not move the actual CharacterBody3D")
+	move_touch.pressed = false
+	game.call("_unhandled_input", move_touch)
+	if int(game.get("active_joystick_touch")) != -1 or Vector2(game.get("joystick_vector")).length() > 0.001:
+		failures.append("movement touch release did not clear joystick input")
+	# Jump is buffered then consumed by the physics controller while grounded.
+	spawned_player.velocity = Vector3.ZERO
+	game.set("jump_buffer_remaining", 0.0)
+	game.call("_jump")
+	if float(game.get("jump_buffer_remaining")) <= 0.0:
+		failures.append("jump button did not set the jump input buffer")
+	game.call("_physics_process", 1.0 / 60.0)
+	if spawned_player.velocity.y < 6.5:
+		failures.append("grounded buffered jump did not reach the player body")
+	spawned_player.velocity = Vector3.ZERO
+	game.set("jump_buffer_remaining", 0.0)
+	if game.get("action_button") == null or game.get("tools_panel") == null:
+		failures.append("contextual action button or tools tray is missing")
+	if game.get_node_or_null("HUDLayer/MobileHUD/JoystickBase") == null:
+		failures.append("floating movement joystick is missing from the HUD")
 	# A menu opened while the movement finger is down must clear stale input.
 	game.set("active_joystick_touch", 3)
 	game.set("joystick_vector", Vector2(1.0, 0.0))
@@ -279,6 +318,12 @@ func _run() -> void:
 	if int(game.get("active_joystick_touch")) != -1 or Vector2(game.get("joystick_vector")).length() > 0.001:
 		failures.append("opening inventory did not clear active movement touch")
 	game.call("_toggle_inventory")
+	game.call("_toggle_tools")
+	if not bool(game.get("is_paused")) or not bool((game.get("tools_panel") as Control).visible):
+		failures.append("tools tray did not pause gameplay and open")
+	game.call("_toggle_tools")
+	if bool(game.get("is_paused")) or bool((game.get("tools_panel") as Control).visible):
+		failures.append("closing tools tray did not resume gameplay")
 	# The player must never leave the finite terrain or remain below its surface.
 	var safe_radius: float = float(game.get("WORLD_RADIUS")) - 4.0
 	spawned_player.global_position = Vector3(safe_radius + 30.0, spawn_height, 0.0)

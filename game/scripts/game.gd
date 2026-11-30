@@ -67,10 +67,24 @@ var inventory_panel: PanelContainer
 var inventory_label: Label
 var status_label: Label
 var target_label: Label
+var camera_hint_label: Label
+var action_button: Button
+var joystick_base: Panel
+var joystick_knob: Panel
+var tools_panel: PanelContainer
 var day_label: Label
 var message_label: Label
 var torch_light: OmniLight3D
 var torch_button: Button
+var is_tools_open: bool = false
+var camera_sensitivity: float = 1.0
+var jump_buffer_remaining: float = 0.0
+var coyote_remaining: float = 0.0
+const JUMP_BUFFER_SECONDS: float = 0.16
+const COYOTE_SECONDS: float = 0.13
+const MOVE_ACCELERATION: float = 22.0
+const MOVE_DECELERATION: float = 27.0
+const AIR_CONTROL_ACCELERATION: float = 8.0
 var resource_nodes: Dictionary = {}
 var regrowth_data: Dictionary = {}
 var regrowth_timers: Dictionary = {}
@@ -206,11 +220,26 @@ func _physics_process(delta: float) -> void:
 		input_vector.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		input_vector.y += 1.0
+	var look_input: Vector2 = Vector2.ZERO
+	for joy_id in Input.get_connected_joypads():
+		var stick_move: Vector2 = Vector2(Input.get_joy_axis(joy_id, JOY_AXIS_LEFT_X), Input.get_joy_axis(joy_id, JOY_AXIS_LEFT_Y))
+		if stick_move.length() > 0.18:
+			input_vector += stick_move
+		var stick_look: Vector2 = Vector2(Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_X), Input.get_joy_axis(joy_id, JOY_AXIS_RIGHT_Y))
+		if stick_look.length() > 0.18:
+			look_input = stick_look.limit_length(1.0)
+			break
+	if look_input.length() > 0.18:
+		_rotate_camera(look_input * delta * 280.0)
 	input_vector = input_vector.limit_length(1.0)
-	var current_speed: float = move_speed
-	if (is_sprinting or Input.is_key_pressed(KEY_SHIFT)) and input_vector.length() > 0.1 and stamina > 0.5:
-		current_speed = 8.2
+	var has_move_input: bool = input_vector.length_squared() > 0.012
+	var sprint_requested: bool = is_sprinting or Input.is_key_pressed(KEY_SHIFT)
+	var sprint_active: bool = sprint_requested and has_move_input and stamina > 0.5
+	var current_speed: float = 8.2 if sprint_active else move_speed
+	if sprint_active:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
+		if stamina <= 0.5:
+			is_sprinting = false
 	else:
 		var stamina_recovery: float = 18.0 if _is_inside_shelter() else 13.0
 		stamina = minf(100.0, stamina + stamina_recovery * delta)
@@ -221,20 +250,35 @@ func _physics_process(delta: float) -> void:
 	forward = forward.normalized()
 	right = right.normalized()
 	var direction: Vector3 = (right * input_vector.x + forward * -input_vector.y).normalized()
+	var target_horizontal: Vector2 = Vector2(direction.x, direction.z) * current_speed
+	var current_horizontal: Vector2 = Vector2(player.velocity.x, player.velocity.z)
+	var grounded: bool = player.is_on_floor()
+	if grounded:
+		coyote_remaining = COYOTE_SECONDS
+	else:
+		coyote_remaining = maxf(0.0, coyote_remaining - delta)
+	var acceleration: float = MOVE_ACCELERATION if has_move_input else MOVE_DECELERATION
+	if not grounded:
+		acceleration = AIR_CONTROL_ACCELERATION
+	current_horizontal = current_horizontal.move_toward(target_horizontal, acceleration * delta)
+	player.velocity.x = current_horizontal.x
+	player.velocity.z = current_horizontal.y
 	if direction.length_squared() > 0.001:
-		player.velocity.x = direction.x * current_speed
-		player.velocity.z = direction.z * current_speed
-		player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), delta * 10.0)
-	else:
-		player.velocity.x = move_toward(player.velocity.x, 0.0, current_speed * 5.0 * delta)
-		player.velocity.z = move_toward(player.velocity.z, 0.0, current_speed * 5.0 * delta)
-	if not player.is_on_floor():
-		player.velocity.y -= 19.0 * delta
-	else:
+		var turn_weight: float = 1.0 - exp(-12.0 * delta)
+		player.rotation.y = lerp_angle(player.rotation.y, atan2(-direction.x, -direction.z), turn_weight)
+	if grounded and player.velocity.y < 0.0:
 		player.velocity.y = -0.15
+	else:
+		player.velocity.y -= 19.0 * delta
+	if jump_buffer_remaining > 0.0:
+		if coyote_remaining > 0.0:
+			_perform_jump()
+		else:
+			jump_buffer_remaining = maxf(0.0, jump_buffer_remaining - delta)
 	player.move_and_slide()
 	_constrain_player_to_world()
 	_update_camera_collision()
+
 
 func _update_camera_collision() -> void:
 	if not is_instance_valid(camera_arm) or not is_instance_valid(camera) or not is_instance_valid(camera_collision_ray):
@@ -276,14 +320,38 @@ func _recover_player_to_safe_spawn(message: String) -> void:
 	_set_message(message, 3.0)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var joy_button: InputEventJoypadButton = event as InputEventJoypadButton
+		if joy_button.button_index == JOY_BUTTON_LEFT_STICK:
+			is_sprinting = joy_button.pressed
+			return
+		if not joy_button.pressed:
+			return
+		match joy_button.button_index:
+			JOY_BUTTON_A:
+				if not is_paused:
+					_jump()
+			JOY_BUTTON_X:
+				if not is_paused:
+					_interact()
+			JOY_BUTTON_Y, JOY_BUTTON_START:
+				_toggle_inventory()
+			JOY_BUTTON_B:
+				_toggle_tools()
+		return
 	if not event is InputEventKey:
 		return
-	var key: InputEventKey = event
+	var key: InputEventKey = event as InputEventKey
 	if not key.pressed or key.echo:
 		return
-	# Inventory is the one keyboard action allowed to close its own pause state.
-	if key.keycode == KEY_I:
-		_toggle_inventory()
+	if key.keycode == KEY_I or (key.keycode == KEY_ESCAPE and (is_inventory_open or is_tools_open)):
+		if is_tools_open:
+			_toggle_tools()
+		else:
+			_toggle_inventory()
+		return
+	if key.keycode == KEY_T:
+		_toggle_tools()
 		return
 	if is_paused:
 		return
@@ -295,35 +363,46 @@ func _input(event: InputEvent) -> void:
 		KEY_F5:
 			_save_game()
 
+
 func _unhandled_input(event: InputEvent) -> void:
 	# GUI Controls get first refusal; only unhandled touches reach world controls.
 	if is_paused:
 		return
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
-		var touch: InputEventScreenTouch = event
+		var touch: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch.pressed:
-			if touch.position.x < viewport_size.x * 0.46 and touch.position.y > viewport_size.y * 0.48:
+			if active_joystick_touch == -1 and touch.position.x < viewport_size.x * 0.48 and touch.position.y > viewport_size.y * 0.38:
 				active_joystick_touch = touch.index
-				joystick_origin = touch.position
+				var pad_radius: float = 74.0
+				joystick_origin = Vector2(
+					clampf(touch.position.x, pad_radius + 12.0, viewport_size.x * 0.48 - pad_radius),
+					clampf(touch.position.y, viewport_size.y * 0.48, viewport_size.y - pad_radius - 18.0)
+				)
+				if is_instance_valid(joystick_base):
+					joystick_base.set_anchors_preset(Control.PRESET_TOP_LEFT)
+					joystick_base.global_position = joystick_origin - joystick_base.size * 0.5
 				_set_joystick(touch.position)
-			elif touch.position.x > viewport_size.x * 0.52 and touch.position.y < viewport_size.y * 0.70:
+			elif active_look_touch == -1 and touch.position.x > viewport_size.x * 0.50:
 				active_look_touch = touch.index
 		else:
 			if touch.index == active_joystick_touch:
 				active_joystick_touch = -1
 				joystick_vector = Vector2.ZERO
+				if is_instance_valid(joystick_base):
+					joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+					joystick_base.position = Vector2(34.0, -188.0)
 				_update_joystick_visual()
 			if touch.index == active_look_touch:
 				active_look_touch = -1
 	elif event is InputEventScreenDrag:
-		var drag: InputEventScreenDrag = event
+		var drag: InputEventScreenDrag = event as InputEventScreenDrag
 		if drag.index == active_joystick_touch:
 			_set_joystick(drag.position)
 		elif drag.index == active_look_touch:
 			_rotate_camera(drag.relative)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		_rotate_camera(event.relative)
+		_rotate_camera((event as InputEventMouseMotion).screen_relative)
 
 
 func _load_nature_models() -> void:
@@ -2290,10 +2369,11 @@ func _create_hud() -> void:
 	ui_layer.add_child(hud)
 
 	var top_panel: PanelContainer = PanelContainer.new()
+	top_panel.name = "StatusPanel"
 	top_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_panel.position = Vector2(22.0, 18.0)
-	top_panel.custom_minimum_size = Vector2(360.0, 126.0)
-	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.075, 0.065, 0.88)))
+	top_panel.custom_minimum_size = Vector2(370.0, 120.0)
+	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.065, 0.055, 0.90)))
 	hud.add_child(top_panel)
 	var top_box: VBoxContainer = VBoxContainer.new()
 	top_box.add_theme_constant_override("separation", 2)
@@ -2306,7 +2386,7 @@ func _create_hud() -> void:
 	day_label = Label.new()
 	day_label.text = "DAY 01  •  DAWN"
 	day_label.add_theme_font_size_override("font_size", 13)
-	day_label.add_theme_color_override("font_color", Color(0.88, 0.92, 0.83))
+	day_label.add_theme_color_override("font_color", Color(0.91, 0.93, 0.84))
 	top_box.add_child(day_label)
 	status_label = Label.new()
 	status_label.text = "WOOD 0   STONE 0   FIBER 0"
@@ -2314,66 +2394,114 @@ func _create_hud() -> void:
 	status_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.62))
 	top_box.add_child(status_label)
 	survival_label = Label.new()
-	survival_label.text = "HEALTH 100  FOOD 100  WATER 100  ENERGY 100"
+	survival_label.text = "HP 100   FOOD 100   WATER 100   ENERGY 100"
 	survival_label.add_theme_font_size_override("font_size", 12)
-	survival_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.75))
+	survival_label.add_theme_color_override("font_color", Color(0.78, 0.90, 0.78))
 	top_box.add_child(survival_label)
 
 	message_label = Label.new()
-	message_label.position = Vector2(22.0, 150.0)
-	message_label.custom_minimum_size = Vector2(480.0, 42.0)
+	message_label.name = "WorldMessage"
+	message_label.position = Vector2(24.0, 148.0)
+	message_label.custom_minimum_size = Vector2(500.0, 38.0)
 	message_label.add_theme_font_size_override("font_size", 16)
 	message_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))
 	hud.add_child(message_label)
 
+	camera_hint_label = Label.new()
+	camera_hint_label.name = "CameraHint"
+	camera_hint_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	camera_hint_label.position = Vector2(-300.0, 24.0)
+	camera_hint_label.size = Vector2(276.0, 30.0)
+	camera_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	camera_hint_label.text = "DRAG RIGHT SIDE TO LOOK"
+	camera_hint_label.add_theme_font_size_override("font_size", 13)
+	camera_hint_label.add_theme_color_override("font_color", Color(0.83, 0.87, 0.77, 0.88))
+	hud.add_child(camera_hint_label)
+
 	target_label = Label.new()
+	target_label.name = "ContextHint"
 	target_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	target_label.position = Vector2(-180.0, -126.0)
-	target_label.size = Vector2(360.0, 32.0)
+	target_label.position = Vector2(-230.0, -112.0)
+	target_label.size = Vector2(460.0, 34.0)
 	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	target_label.add_theme_font_size_override("font_size", 15)
-	target_label.add_theme_color_override("font_color", Color(0.96, 0.92, 0.76))
+	target_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.78))
 	hud.add_child(target_label)
 
-	var joystick_base: Panel = Panel.new()
+	joystick_base = Panel.new()
 	joystick_base.name = "JoystickBase"
 	joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	joystick_base.position = Vector2(34.0, -188.0)
 	joystick_base.size = Vector2(148.0, 148.0)
 	joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joystick_base.add_theme_stylebox_override("panel", _panel_style(Color(0.14, 0.20, 0.17, 0.45), 74))
+	joystick_base.add_theme_stylebox_override("panel", _panel_style(Color(0.10, 0.17, 0.14, 0.52), 74))
 	hud.add_child(joystick_base)
-	var joystick_knob: Panel = Panel.new()
+	joystick_knob = Panel.new()
 	joystick_knob.name = "JoystickKnob"
 	joystick_knob.position = Vector2(48.0, 48.0)
 	joystick_knob.size = Vector2(52.0, 52.0)
 	joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	joystick_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.78, 0.78, 0.61, 0.72), 26))
+	joystick_knob.add_theme_stylebox_override("panel", _panel_style(Color(0.82, 0.82, 0.66, 0.88), 26))
 	joystick_base.add_child(joystick_knob)
+	var move_label: Label = Label.new()
+	move_label.name = "MoveLabel"
+	move_label.text = "MOVE"
+	move_label.position = Vector2(0.0, 112.0)
+	move_label.size = Vector2(148.0, 22.0)
+	move_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	move_label.add_theme_font_size_override("font_size", 11)
+	move_label.add_theme_color_override("font_color", Color(0.92, 0.92, 0.80, 0.88))
+	joystick_base.add_child(move_label)
 
-	# Compact two-column touch cluster: all actions remain visible in 720p landscape.
-	_add_hud_button("ACTION", Vector2(-164.0, -54.0), Callable(self, "_interact"))
-	_add_hud_button("JUMP", Vector2(-164.0, -106.0), Callable(self, "_jump"))
-	_add_toggle_hud_button("SPRINT", Vector2(-164.0, -158.0), Callable(self, "_set_sprinting"))
-	_add_hud_button("BAG", Vector2(-164.0, -210.0), Callable(self, "_toggle_inventory"))
-	torch_button = _add_toggle_hud_button("TORCH", Vector2(-164.0, -262.0), Callable(self, "_set_torch_enabled"))
-	_add_hud_button("CRAFT", Vector2(-324.0, -54.0), Callable(self, "_craft_axe"))
-	_add_hud_button("BUILD FIRE", Vector2(-324.0, -106.0), Callable(self, "_build_campfire"))
-	_add_hud_button("BUILD SHELTER", Vector2(-324.0, -158.0), Callable(self, "_build_shelter"))
-	_add_hud_button("EAT BERRIES", Vector2(-324.0, -210.0), Callable(self, "_eat_berries"))
-	_add_hud_button("BUILD BENCH", Vector2(-324.0, -262.0), Callable(self, "_build_workbench"))
+	action_button = _add_hud_button("ACTION", Vector2(-156.0, -72.0), Callable(self, "_interact"), Vector2(140.0, 58.0))
+	_add_hud_button("JUMP", Vector2(-156.0, -138.0), Callable(self, "_jump"), Vector2(112.0, 50.0))
+	_add_toggle_hud_button("SPRINT", Vector2(-284.0, -72.0), Callable(self, "_set_sprinting"), Vector2(112.0, 50.0))
+	_add_hud_button("BAG", Vector2(-284.0, -132.0), Callable(self, "_toggle_inventory"), Vector2(112.0, 50.0))
+	_add_hud_button("TOOLS", Vector2(-156.0, -198.0), Callable(self, "_toggle_tools"), Vector2(112.0, 46.0))
+
+	tools_panel = PanelContainer.new()
+	tools_panel.name = "ToolsPanel"
+	tools_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	tools_panel.position = Vector2(-330.0, -438.0)
+	tools_panel.size = Vector2(310.0, 250.0)
+	tools_panel.visible = false
+	tools_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	tools_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.97)))
+	hud.add_child(tools_panel)
+	var tools_box: VBoxContainer = VBoxContainer.new()
+	tools_box.add_theme_constant_override("separation", 7)
+	tools_panel.add_child(tools_box)
+	var tools_title: Label = Label.new()
+	tools_title.text = "FIELD ACTIONS"
+	tools_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tools_title.add_theme_font_size_override("font_size", 17)
+	tools_title.add_theme_color_override("font_color", Color(0.86, 0.80, 0.57))
+	tools_box.add_child(tools_title)
+	var tools_grid: GridContainer = GridContainer.new()
+	tools_grid.columns = 2
+	tools_grid.add_theme_constant_override("h_separation", 7)
+	tools_grid.add_theme_constant_override("v_separation", 7)
+	tools_box.add_child(tools_grid)
+	_add_panel_button(tools_grid, "CRAFT AXE", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_axe")))
+	_add_panel_button(tools_grid, "CRAFT PICK", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_pickaxe")))
+	_add_panel_button(tools_grid, "BUILD FIRE", Callable(self, "_run_tool_action").bind(Callable(self, "_build_campfire")))
+	_add_panel_button(tools_grid, "SHELTER", Callable(self, "_run_tool_action").bind(Callable(self, "_build_shelter")))
+	_add_panel_button(tools_grid, "WORKBENCH", Callable(self, "_run_tool_action").bind(Callable(self, "_build_workbench")))
+	_add_panel_button(tools_grid, "EAT BERRIES", Callable(self, "_run_tool_action").bind(Callable(self, "_eat_berries")))
+	torch_button = _add_panel_toggle_button(tools_grid, "TORCH", Callable(self, "_set_torch_enabled"))
 
 	inventory_panel = PanelContainer.new()
 	inventory_panel.name = "InventoryPanel"
 	inventory_panel.set_anchors_preset(Control.PRESET_CENTER)
-	inventory_panel.position = Vector2(-210.0, -230.0)
-	inventory_panel.size = Vector2(420.0, 460.0)
+	inventory_panel.position = Vector2(-220.0, -240.0)
+	inventory_panel.size = Vector2(440.0, 480.0)
 	inventory_panel.visible = false
 	inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	inventory_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.97)))
+	inventory_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.98)))
 	hud.add_child(inventory_panel)
 	var inventory_box: VBoxContainer = VBoxContainer.new()
-	inventory_box.add_theme_constant_override("separation", 12)
+	inventory_box.name = "InventoryContents"
+	inventory_box.add_theme_constant_override("separation", 10)
 	inventory_panel.add_child(inventory_box)
 	var inventory_title: Label = Label.new()
 	inventory_title.text = "FIELD PACK"
@@ -2382,35 +2510,21 @@ func _create_hud() -> void:
 	inventory_title.add_theme_color_override("font_color", Color(0.86, 0.80, 0.57))
 	inventory_box.add_child(inventory_title)
 	inventory_label = Label.new()
-	inventory_label.custom_minimum_size = Vector2(300.0, 120.0)
-	inventory_label.add_theme_font_size_override("font_size", 17)
+	inventory_label.custom_minimum_size = Vector2(350.0, 112.0)
+	inventory_label.add_theme_font_size_override("font_size", 16)
 	inventory_label.add_theme_color_override("font_color", Color(0.91, 0.94, 0.86))
 	inventory_box.add_child(inventory_label)
-	var craft_button: Button = Button.new()
-	craft_button.text = "STONE AXE  •  3 WOOD + 2 STONE"
-	craft_button.custom_minimum_size = Vector2(360.0, 44.0)
-	craft_button.pressed.connect(_craft_axe)
-	inventory_box.add_child(craft_button)
-	var pickaxe_button: Button = Button.new()
-	pickaxe_button.text = "STONE PICKAXE  •  4 WOOD + 4 STONE (BENCH)"
-	pickaxe_button.custom_minimum_size = Vector2(360.0, 44.0)
-	pickaxe_button.pressed.connect(_craft_pickaxe)
-	inventory_box.add_child(pickaxe_button)
-	var torch_craft_button: Button = Button.new()
-	torch_craft_button.text = "FIELD TORCH  •  2 WOOD + 2 FIBER"
-	torch_craft_button.custom_minimum_size = Vector2(360.0, 44.0)
-	torch_craft_button.pressed.connect(_craft_torch)
-	inventory_box.add_child(torch_craft_button)
-	var save_button: Button = Button.new()
-	save_button.text = "SAVE WORLD"
-	save_button.custom_minimum_size = Vector2(330.0, 44.0)
-	save_button.pressed.connect(_save_game)
-	inventory_box.add_child(save_button)
-	var close_button: Button = Button.new()
-	close_button.text = "CLOSE"
-	close_button.custom_minimum_size = Vector2(330.0, 42.0)
-	close_button.pressed.connect(_toggle_inventory)
-	inventory_box.add_child(close_button)
+	var craft_button: Button = _add_panel_button(inventory_box, "STONE AXE  •  3 WOOD + 2 STONE", Callable(self, "_craft_axe"))
+	craft_button.name = "CraftAxeButton"
+	var pickaxe_button: Button = _add_panel_button(inventory_box, "STONE PICKAXE  •  4 WOOD + 4 STONE (BENCH)", Callable(self, "_craft_pickaxe"))
+	pickaxe_button.name = "CraftPickaxeButton"
+	var torch_craft_button: Button = _add_panel_button(inventory_box, "FIELD TORCH  •  2 WOOD + 2 FIBER", Callable(self, "_craft_torch"))
+	torch_craft_button.name = "CraftTorchButton"
+	var save_button: Button = _add_panel_button(inventory_box, "SAVE WORLD", Callable(self, "_save_game"))
+	save_button.name = "SaveButton"
+	var close_button: Button = _add_panel_button(inventory_box, "CLOSE  •  RESUME", Callable(self, "_toggle_inventory"))
+	close_button.name = "CloseButton"
+
 
 func _panel_style(color: Color, radius: int = 14) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
@@ -2430,70 +2544,102 @@ func _panel_style(color: Color, radius: int = 14) -> StyleBoxFlat:
 	style.content_margin_bottom = 10.0
 	return style
 
-func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> void:
+func _add_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable, button_size: Vector2 = Vector2(148.0, 44.0)) -> Button:
 	var button: Button = Button.new()
 	button.text = text_value
 	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	button.position = bottom_right_offset
-	button.size = Vector2(148.0, 44.0)
-	button.custom_minimum_size = Vector2(148.0, 44.0)
-	button.add_theme_font_size_override("font_size", 15)
-	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.76))
-	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.91), 12))
-	button.add_theme_stylebox_override("hover", _panel_style(Color(0.13, 0.20, 0.14, 0.97), 12))
-	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.30, 0.34, 0.20, 0.98), 12))
+	button.size = button_size
+	button.custom_minimum_size = button_size
+	_style_hud_button(button)
 	button.pressed.connect(action)
 	hud.add_child(button)
+	return button
 
-func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable) -> Button:
+func _add_toggle_hud_button(text_value: String, bottom_right_offset: Vector2, action: Callable, button_size: Vector2 = Vector2(154.0, 50.0)) -> Button:
 	var button: Button = Button.new()
 	button.text = text_value
 	button.toggle_mode = true
 	button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	button.position = bottom_right_offset
-	button.size = Vector2(154.0, 50.0)
-	button.custom_minimum_size = Vector2(154.0, 50.0)
-	button.add_theme_font_size_override("font_size", 15)
-	button.add_theme_color_override("font_color", Color(0.94, 0.91, 0.76))
-	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.91), 12))
-	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.35, 0.30, 0.12, 0.98), 12))
+	button.size = button_size
+	button.custom_minimum_size = button_size
+	_style_hud_button(button)
 	button.toggled.connect(action)
 	hud.add_child(button)
 	return button
+
+func _add_panel_button(parent: Control, text_value: String, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text_value
+	button.custom_minimum_size = Vector2(0.0, 42.0)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_hud_button(button)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _add_panel_toggle_button(parent: Control, text_value: String, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.text = text_value
+	button.toggle_mode = true
+	button.custom_minimum_size = Vector2(0.0, 42.0)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_hud_button(button)
+	button.toggled.connect(action)
+	parent.add_child(button)
+	return button
+
+func _style_hud_button(button: Button) -> void:
+	button.focus_mode = Control.FOCUS_ALL
+	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_color_override("font_color", Color(0.94, 0.93, 0.82))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.87))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.94), 12))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(0.13, 0.20, 0.14, 0.98), 12))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.30, 0.34, 0.20, 0.99), 12))
+	button.add_theme_stylebox_override("focus", _panel_style(Color(0.22, 0.28, 0.17, 1.0), 12))
+
+
+func _set_sprinting(enabled: bool) -> void:
+	is_sprinting = enabled
 
 func _set_sprinting(enabled: bool) -> void:
 	is_sprinting = enabled
 
 func _set_joystick(position_on_screen: Vector2) -> void:
-	var base: Control = hud.get_node_or_null("JoystickBase") as Control
-	if base == null:
+	if not is_instance_valid(joystick_base) or not is_instance_valid(joystick_knob):
 		return
-	var center: Vector2 = base.global_position + base.size * 0.5
-	joystick_vector = ((position_on_screen - center) / 58.0).limit_length(1.0)
+	joystick_vector = ((position_on_screen - joystick_origin) / 58.0).limit_length(1.0)
 	_update_joystick_visual()
 
 func _update_joystick_visual() -> void:
-	if not is_instance_valid(hud):
+	if not is_instance_valid(joystick_knob):
 		return
-	var knob: Control = hud.get_node_or_null("JoystickBase/JoystickKnob") as Control
-	if knob != null:
-		knob.position = Vector2(48.0, 48.0) + joystick_vector * 43.0
+	joystick_knob.position = Vector2(48.0, 48.0) + joystick_vector * 43.0
 
 func _rotate_camera(relative: Vector2) -> void:
-	if not is_instance_valid(camera_pivot):
+	if not is_instance_valid(camera_pivot) or not is_instance_valid(camera_arm):
 		return
-	camera_pivot.rotation.y -= relative.x * 0.0045
-	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16, -55.0, -8.0)
+	camera_pivot.rotation.y -= relative.x * 0.0045 * camera_sensitivity
+	camera_arm.rotation_degrees.x = clampf(camera_arm.rotation_degrees.x - relative.y * 0.16 * camera_sensitivity, -55.0, -8.0)
 
 func _jump() -> void:
-	if not is_instance_valid(player) or not player.is_on_floor():
-		return
-	if stamina < 10.0:
-		_set_message("Too exhausted to jump. Catch your breath.", 1.8)
+	if is_instance_valid(player):
+		jump_buffer_remaining = JUMP_BUFFER_SECONDS
+
+func _perform_jump() -> void:
+	if not is_instance_valid(player) or stamina < 10.0:
+		jump_buffer_remaining = 0.0
+		if stamina < 10.0:
+			_set_message("Too exhausted to jump. Catch your breath.", 1.8)
 		return
 	stamina -= 10.0
+	jump_buffer_remaining = 0.0
+	coyote_remaining = 0.0
 	_trigger_camera_feedback(0.035)
 	player.velocity.y = 7.0
+
 
 func _interact() -> void:
 	interaction_ray.force_raycast_update()
@@ -2880,18 +3026,49 @@ func _create_campfire(position_in_world: Vector3) -> void:
 	campfire_flames.append(flame)
 	world_root.add_child(fire)
 
+func _clear_active_touches() -> void:
+	active_joystick_touch = -1
+	active_look_touch = -1
+	joystick_vector = Vector2.ZERO
+	if is_instance_valid(joystick_base):
+		joystick_base.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		joystick_base.position = Vector2(34.0, -188.0)
+	_update_joystick_visual()
+
 func _toggle_inventory() -> void:
 	is_inventory_open = not is_inventory_open
-	inventory_panel.visible = is_inventory_open
-	is_paused = is_inventory_open
 	if is_inventory_open:
-		# A second finger may still be holding the movement pad when the bag opens.
-		# Clear it so closing the menu never leaves the player walking by itself.
-		active_joystick_touch = -1
-		active_look_touch = -1
-		joystick_vector = Vector2.ZERO
-		_update_joystick_visual()
+		is_tools_open = false
+		tools_panel.visible = false
+	inventory_panel.visible = is_inventory_open
+	is_paused = is_inventory_open or is_tools_open
+	if is_paused:
+		_clear_active_touches()
 	_update_inventory_text()
+	if is_inventory_open:
+		var first_button: Button = inventory_panel.get_node_or_null("InventoryContents/CraftAxeButton") as Button
+		if first_button != null:
+			first_button.grab_focus()
+
+func _toggle_tools() -> void:
+	is_tools_open = not is_tools_open
+	if is_tools_open:
+		is_inventory_open = false
+		inventory_panel.visible = false
+	tools_panel.visible = is_tools_open
+	is_paused = is_inventory_open or is_tools_open
+	if is_paused:
+		_clear_active_touches()
+	if is_tools_open:
+		var buttons: Array[Node] = tools_panel.find_children("*", "Button", true, false)
+		if not buttons.is_empty():
+			(buttons[0] as Button).grab_focus()
+
+func _run_tool_action(action: Callable) -> void:
+	if action.is_valid():
+		action.call()
+	if is_tools_open:
+		_toggle_tools()
 
 func _add_item(item_id: String, amount: int) -> void:
 	inventory[item_id] = int(inventory.get(item_id, 0)) + amount
@@ -2922,17 +3099,26 @@ func _update_inventory_text() -> void:
 	]
 
 func _update_target_hint() -> void:
-	if not is_instance_valid(interaction_ray) or is_inventory_open:
+	if not is_instance_valid(interaction_ray) or is_inventory_open or is_tools_open:
 		return
+	var action_text: String = "ACTION"
 	if interaction_ray.is_colliding():
 		var target: Object = interaction_ray.get_collider()
 		if target is Node and target.has_meta("resource_type"):
-			target_label.text = "ACTION  •  GATHER " + str(target.get_meta("resource_type")).to_upper()
-			return
-	if _is_near_water():
-		target_label.text = "ACTION  •  DRINK FRESH RIVER WATER"
+			action_text = "GATHER"
+			target_label.text = "IN REACH  •  %s  •  TAP GATHER" % str(target.get_meta("resource_type")).to_upper()
+		elif _is_near_water():
+			action_text = "DRINK"
+			target_label.text = "RIVER WATER IN REACH  •  TAP DRINK"
+		else:
+			target_label.text = "LEFT THUMB: MOVE     RIGHT SIDE: LOOK"
+	elif _is_near_water():
+		action_text = "DRINK"
+		target_label.text = "FRESH RIVER WATER NEARBY  •  TAP ACTION"
 	else:
-		target_label.text = "JOYSTICK / WASD  •  ACTION TO GATHER"
+		target_label.text = "LEFT THUMB: MOVE     RIGHT SIDE: LOOK"
+	if is_instance_valid(action_button):
+		action_button.text = action_text
 
 func _regrowth_duration(resource_type: String) -> float:
 	match resource_type:
