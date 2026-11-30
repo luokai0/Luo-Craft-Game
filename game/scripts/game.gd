@@ -2526,6 +2526,16 @@ func _create_hud() -> void:
 	save_button.name = "SaveButton"
 	var close_button: Button = _add_panel_button(inventory_box, "CLOSE  •  RESUME", Callable(self, "_toggle_inventory"))
 	close_button.name = "CloseButton"
+	character_screen = CharacterScreen.new()
+	character_screen.name = "CharacterScreen"
+	character_screen.visible = false
+	character_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	character_screen.close_requested.connect(_toggle_inventory)
+	character_screen.equip_requested.connect(_equip_item)
+	character_screen.unequip_requested.connect(_unequip_slot)
+	character_screen.use_requested.connect(_use_inventory_item)
+	character_screen.ability_requested.connect(_activate_ability)
+	hud.add_child(character_screen)
 
 
 func _panel_style(color: Color, radius: int = 14) -> StyleBoxFlat:
@@ -3039,15 +3049,14 @@ func _toggle_inventory() -> void:
 	if is_inventory_open:
 		is_tools_open = false
 		tools_panel.visible = false
-	inventory_panel.visible = is_inventory_open
+	inventory_panel.visible = false
+	character_screen.visible = is_inventory_open
 	is_paused = is_inventory_open or is_tools_open
 	if is_paused:
 		_clear_active_touches()
 	_update_inventory_text()
 	if is_inventory_open:
-		var first_button: Button = inventory_panel.get_node_or_null("InventoryContents/CraftAxeButton") as Button
-		if first_button != null:
-			first_button.grab_focus()
+		character_screen.refresh(_character_snapshot())
 
 func _toggle_tools() -> void:
 	is_tools_open = not is_tools_open
@@ -3055,6 +3064,7 @@ func _toggle_tools() -> void:
 		is_inventory_open = false
 		inventory_panel.visible = false
 	tools_panel.visible = is_tools_open
+	character_screen.visible = false
 	is_paused = is_inventory_open or is_tools_open
 	if is_paused:
 		_clear_active_touches()
@@ -3071,6 +3081,8 @@ func _run_tool_action(action: Callable) -> void:
 
 func _add_item(item_id: String, amount: int) -> void:
 	inventory[item_id] = int(inventory.get(item_id, 0)) + amount
+	if is_instance_valid(character_screen) and is_inventory_open:
+		character_screen.refresh(_character_snapshot())
 
 func _consume_item(item_id: String, amount: int) -> bool:
 	var current: int = int(inventory.get(item_id, 0))
@@ -3080,6 +3092,8 @@ func _consume_item(item_id: String, amount: int) -> bool:
 	return true
 
 func _update_inventory_text() -> void:
+	if is_instance_valid(character_screen) and is_inventory_open:
+		character_screen.refresh(_character_snapshot())
 	if not is_instance_valid(inventory_label):
 		return
 	inventory_label.text = "WOOD          %03d\nSTONE         %03d\nFIBER         %03d\nBERRIES       %03d\nSTONE AXE     %s\nSTONE PICKAXE %s\nFIELD TORCH   %s" % [
@@ -3338,6 +3352,25 @@ func _load_game() -> void:
 	else:
 		_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
 
+func _character_snapshot() -> Dictionary:
+	return {"inventory":inventory.duplicate(true),"equipment":{},"attributes":{"strength":10,"dexterity":10,"intelligence":10,"vitality":10},"bars":{"health":health,"health_max":100.0,"stamina":stamina,"stamina_max":100.0,"mana":100.0,"mana_max":100.0,"hunger":hunger,"hunger_max":100.0,"thirst":thirst,"thirst_max":100.0},"cooldowns":{}}
+
+func _equip_item(item_id: String) -> void:
+	_set_message("Equipment system is being connected.", 2.0)
+
+func _unequip_slot(slot_id: String) -> void:
+	_set_message("No equipment is assigned to this slot yet.", 2.0)
+
+func _use_inventory_item(item_id: String) -> void:
+	if item_id == "berries":
+		_eat_berries()
+	elif item_id == "torch":
+		_set_torch_enabled(not is_instance_valid(torch_light) or not torch_light.visible)
+	_update_inventory_text()
+
+func _activate_ability(ability_id: String) -> void:
+	_set_message("Ability system is being connected.", 2.0)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if is_instance_valid(player):
@@ -3346,4 +3379,3 @@ func _notification(what: int) -> void:
 		if is_inventory_open:
 			_toggle_inventory()
 		elif is_instance_valid(player):
-			_save_game()
