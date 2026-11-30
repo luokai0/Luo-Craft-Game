@@ -109,7 +109,7 @@ func _build() -> void:
  var inv := _section("INVENTORY  •  FIELD PACK")
  inv.custom_minimum_size.x = 330
  inv.size_flags_vertical = Control.SIZE_EXPAND_FILL
- columns.add_child(inv)
+ columns.add_child(inv.get_parent())
  var scroll := ScrollContainer.new()
  scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
  inv.add_child(scroll)
@@ -140,7 +140,7 @@ func _build() -> void:
  status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  status.custom_minimum_size.x = 340
  status.size_flags_vertical = Control.SIZE_EXPAND_FILL
- columns.add_child(status)
+ columns.add_child(status.get_parent())
  var portrait := PanelContainer.new()
  portrait.custom_minimum_size.y = 120
  portrait.add_theme_stylebox_override("panel",_style(Color("#30251b"),Color("#80613b")))
@@ -170,7 +170,7 @@ func _build() -> void:
  var gear := _section("EQUIPMENT")
  gear.custom_minimum_size.x = 340
  gear.size_flags_vertical = Control.SIZE_EXPAND_FILL
- columns.add_child(gear)
+ columns.add_child(gear.get_parent())
  var silhouette := _label("◇  HEAD  ◇\n\nHANDS   [ HERO ]   CHEST\n\n◇  LEGS  ◇",16,MUTED)
  silhouette.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  gear.add_child(silhouette)
@@ -204,6 +204,8 @@ func _section(title_text: String) -> VBoxContainer:
  var panel := PanelContainer.new()
  panel.add_theme_stylebox_override("panel",_style(Color("#2a1e16"),Color("#8d7045")))
  var box := VBoxContainer.new()
+ panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
  box.add_theme_constant_override("separation",6)
  panel.add_child(box)
  box.add_child(_label(title_text,15,GOLD))

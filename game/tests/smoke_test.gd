@@ -857,12 +857,22 @@ func _run() -> void:
 	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
 		failures.append("saved campfire did not restore")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 7:
-		failures.append("version 7 save data was not written")
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 8:
+		failures.append("version 8 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
 	if int(save_data.get("world_generation_version", 0)) != 7:
 		failures.append("world generation version was not written")
+	if not save_data.has("equipment") or not save_data.has("mana"):
+		failures.append("RPG equipment and mana were not persisted")
+	var test_inventory: Dictionary = game.get("inventory")
+	test_inventory["iron_sword"] = 1
+	game.call("_equip_item", "iron_sword")
+	if int(game.get("character_attributes").get("strength", 0)) != 14:
+		failures.append("equipped weapon did not apply its strength modifier")
+	game.call("_unequip_slot", "weapon")
+	if int(game.get("character_attributes").get("strength", 0)) != 10:
+		failures.append("unequipping weapon did not restore base strength")
 	if failures.is_empty():
 		print("LUO_CRAFT_SMOKE_OK")
 		quit(0)
