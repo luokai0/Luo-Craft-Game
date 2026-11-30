@@ -3264,11 +3264,13 @@ func _save_game() -> void:
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 7,
+		"version": 8,
 		"world_generation_version": WORLD_GENERATION_VERSION,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
 		"inventory": inventory.duplicate(true),
+		"equipment": equipment.duplicate(true),
+		"mana": mana,
 		"survival": {"hunger": hunger, "thirst": thirst, "health": health, "stamina": stamina},
 		"world_time": world_time,
 		"world_day": world_day,
@@ -3290,13 +3292,21 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 7:
+	if version < 1 or version > 8:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
 	if saved_inventory is Dictionary:
 		for key in saved_inventory:
 			inventory[str(key)] = int(saved_inventory[key])
+	var saved_equipment: Variant = data.get("equipment", {})
+	if saved_equipment is Dictionary:
+		for slot_value in equipment.keys():
+			var slot_id: String = str(slot_value)
+			var item_id: String = str(saved_equipment.get(slot_id, ""))
+			if GEAR_DATA.has(item_id) and str(GEAR_DATA[item_id].get("slot", "")) == slot_id:
+				equipment[slot_id] = item_id
+	mana = clampf(float(data.get("mana", mana)), 0.0, 250.0)
 	world_time = fposmod(float(data.get("world_time", world_time)), 1.0)
 	world_day = maxi(1, int(data.get("world_day", 1)))
 	var survival: Variant = data.get("survival", {})
