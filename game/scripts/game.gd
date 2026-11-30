@@ -377,7 +377,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var pad_radius: float = 74.0
 				joystick_origin = Vector2(
 					clampf(touch.position.x, pad_radius + 12.0, viewport_size.x * 0.48 - pad_radius),
-					clampf(touch.position.y, viewport_size.y * 0.48, viewport_size.y - pad_radius - 18.0)
+					clampf(touch.position.y, pad_radius + 12.0, viewport_size.y - pad_radius - 18.0)
 				)
 				if is_instance_valid(joystick_base):
 					joystick_base.set_anchors_preset(Control.PRESET_TOP_LEFT)

@@ -286,7 +286,7 @@ func _run() -> void:
 	move_drag.relative = Vector2(60.0, 0.0)
 	game.call("_unhandled_input", move_drag)
 	if Vector2(game.get("joystick_vector")).x < 0.9:
-		failures.append("floating joystick did not map thumb travel to movement input")
+		failures.append("floating joystick did not map thumb travel to movement input: vector=%s origin=%s" % [str(game.get("joystick_vector")), str(game.get("joystick_origin"))])
 	var player_position_before_touch_move: Vector3 = spawned_player.global_position
 	for _move_step in range(8):
 		await physics_frame
