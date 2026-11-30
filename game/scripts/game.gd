@@ -12,6 +12,14 @@ const CRAFTING_RECIPES: Dictionary = {
 	"stone_pickaxe": preload("res://data/recipes/stone_pickaxe.tres"),
 	"torch": preload("res://data/recipes/torch.tres")
 }
+const GEAR_DATA: Dictionary = {
+	"iron_sword": {"slot":"weapon","cost":{"wood":5,"stone":8},"stats":{"strength":4,"dexterity":2}},
+	"hide_hood": {"slot":"head","cost":{"fiber":8,"berries":2},"stats":{"intelligence":2,"vitality":1}},
+	"traveler_vest": {"slot":"chest","cost":{"fiber":12,"wood":4},"stats":{"vitality":3,"strength":1}},
+	"grip_gloves": {"slot":"hands","cost":{"fiber":6,"wood":2},"stats":{"strength":1,"dexterity":1}},
+	"trail_boots": {"slot":"legs","cost":{"fiber":8,"wood":3},"stats":{"dexterity":2,"vitality":1}},
+	"wood_shield": {"slot":"shield","cost":{"wood":7,"fiber":4},"stats":{"vitality":2}}
+}
 const WORLD_RADIUS: float = 92.0
 const TERRAIN_SEGMENTS: int = 256
 const FOREST_CLUSTER_CENTERS: Array[Vector2] = [
@@ -104,6 +112,15 @@ var hunger: float = 100.0
 var thirst: float = 100.0
 var health: float = 100.0
 var stamina: float = 100.0
+var mana: float = 100.0
+var max_health: float = 100.0
+var max_stamina: float = 100.0
+var max_mana: float = 110.0
+var character_attributes: Dictionary = {"strength":10,"dexterity":10,"intelligence":10,"vitality":10}
+var equipment: Dictionary = {"head":"","chest":"","hands":"","legs":"","weapon":"","shield":""}
+var ability_cooldowns: Dictionary = {"mend":0.0,"dash":0.0,"fortify":0.0,"forager":0.0,"emberlight":0.0,"watersense":0.0}
+var ability_buffs: Dictionary = {"fortify":0.0,"forager":0.0,"dash":0.0,"emberlight":0.0}
+var ability_light: OmniLight3D
 var is_sprinting: bool = false
 var survival_ui_timer: float = 0.0
 var shelter_positions: Array[Vector3] = []
@@ -171,6 +188,7 @@ func _ready() -> void:
 	_create_player()
 	_create_hud()
 	_load_game()
+	_recalculate_character_stats()
 	_update_inventory_text()
 	_set_message("Mosslight Valley — gather, craft, and make this place yours.", 5.0)
 	print("AETHERWILD_GAMEPLAY_READY renderer=%s driver=%s" % [
@@ -187,6 +205,7 @@ func _process(delta: float) -> void:
 		autosave_elapsed = 0.0
 		_save_game()
 	_update_day_cycle()
+	_update_ability_timers(delta)
 	_update_survival(delta)
 	_update_resource_regrowth(delta)
 	_update_wildlife(delta)
@@ -237,14 +256,14 @@ func _physics_process(delta: float) -> void:
 	var has_move_input: bool = input_vector.length_squared() > 0.012
 	var sprint_requested: bool = is_sprinting or Input.is_key_pressed(KEY_SHIFT)
 	var sprint_active: bool = sprint_requested and has_move_input and stamina > 0.5
-	var current_speed: float = 8.2 if sprint_active else move_speed
+	var current_speed: float = (8.2 if sprint_active else move_speed) * (1.22 if float(ability_buffs.get("dash",0.0)) > 0.0 else 1.0)
 	if sprint_active:
-		stamina = maxf(0.0, stamina - 22.0 * delta)
+		stamina = maxf(0.0, stamina - maxf(10.0, 22.0 - float(character_attributes.get("dexterity",10)) * 0.25) * delta)
 		if stamina <= 0.5:
 			is_sprinting = false
 	else:
-		var stamina_recovery: float = 18.0 if _is_inside_shelter() else 13.0
-		stamina = minf(100.0, stamina + stamina_recovery * delta)
+		var stamina_recovery: float = (18.0 if _is_inside_shelter() else 13.0) + float(character_attributes.get("dexterity",10)) * 0.16
+		stamina = minf(max_stamina, stamina + stamina_recovery * delta)
 	var forward: Vector3 = -camera_pivot.global_basis.z
 	var right: Vector3 = camera_pivot.global_basis.x
 	forward.y = 0.0
@@ -2464,8 +2483,8 @@ func _create_hud() -> void:
 	tools_panel = PanelContainer.new()
 	tools_panel.name = "ToolsPanel"
 	tools_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	tools_panel.position = Vector2(-330.0, -438.0)
-	tools_panel.size = Vector2(310.0, 250.0)
+	tools_panel.position = Vector2(-330.0, -528.0)
+	tools_panel.size = Vector2(310.0, 340.0)
 	tools_panel.visible = false
 	tools_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tools_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.05, 0.97)))
@@ -2480,7 +2499,7 @@ func _create_hud() -> void:
 	tools_title.add_theme_color_override("font_color", Color(0.86, 0.80, 0.57))
 	tools_box.add_child(tools_title)
 	var tools_grid: GridContainer = GridContainer.new()
-	tools_grid.columns = 2
+	tools_grid.columns = 3
 	tools_grid.add_theme_constant_override("h_separation", 7)
 	tools_grid.add_theme_constant_override("v_separation", 7)
 	tools_box.add_child(tools_grid)
@@ -2490,6 +2509,12 @@ func _create_hud() -> void:
 	_add_panel_button(tools_grid, "SHELTER", Callable(self, "_run_tool_action").bind(Callable(self, "_build_shelter")))
 	_add_panel_button(tools_grid, "WORKBENCH", Callable(self, "_run_tool_action").bind(Callable(self, "_build_workbench")))
 	_add_panel_button(tools_grid, "EAT BERRIES", Callable(self, "_run_tool_action").bind(Callable(self, "_eat_berries")))
+	_add_panel_button(tools_grid, "CRAFT BLADE", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("iron_sword")))
+	_add_panel_button(tools_grid, "CRAFT HOOD", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("hide_hood")))
+	_add_panel_button(tools_grid, "CRAFT VEST", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("traveler_vest")))
+	_add_panel_button(tools_grid, "CRAFT GLOVES", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("grip_gloves")))
+	_add_panel_button(tools_grid, "CRAFT BOOTS", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("trail_boots")))
+	_add_panel_button(tools_grid, "CRAFT SHIELD", Callable(self, "_run_tool_action").bind(Callable(self, "_craft_gear").bind("wood_shield")))
 	torch_button = _add_panel_toggle_button(tools_grid, "TORCH", Callable(self, "_set_torch_enabled"))
 
 	inventory_panel = PanelContainer.new()
@@ -2669,6 +2694,9 @@ func _interact() -> void:
 	var world_id: String = str(node.get_meta("world_id", ""))
 	var resource_type: String = str(node.get_meta("resource_type", ""))
 	var amount: int = int(node.get_meta("resource_amount", 1))
+	if float(ability_buffs.get("forager",0.0)) > 0.0:
+		amount += 1
+	amount += int(floor(float(character_attributes.get("strength",10)) / 20.0))
 	if resource_type == "wood" and int(inventory.get("axe", 0)) > 0:
 		amount += 2
 	if resource_type == "stone" and int(inventory.get("pickaxe", 0)) > 0:
@@ -2836,12 +2864,14 @@ func _is_inside_shelter() -> bool:
 func _update_survival(delta: float) -> void:
 	hunger = maxf(0.0, hunger - 0.07 * delta)
 	thirst = maxf(0.0, thirst - 0.11 * delta)
+	var attrition_multiplier: float = 0.55 if float(ability_buffs.get("fortify",0.0)) > 0.0 else 1.0
 	if hunger <= 0.0:
-		health = maxf(0.0, health - 0.22 * delta)
+		health = maxf(0.0, health - 0.22 * attrition_multiplier * delta)
 	if thirst <= 0.0:
-		health = maxf(0.0, health - 0.48 * delta)
+		health = maxf(0.0, health - 0.48 * attrition_multiplier * delta)
 	if _is_near_campfire() and hunger > 15.0 and thirst > 15.0:
-		health = minf(100.0, health + 0.10 * delta)
+		health = minf(max_health, health + 0.10 * delta)
+	mana = minf(max_mana, mana + (1.5 + float(character_attributes.get("intelligence",10)) * 0.08) * delta)
 	if health <= 0.0:
 		_recover_player_to_safe_spawn("YOU RECOVERED AT THE TRAIL SHELTER  •  keep an eye on your needs.")
 		health = 65.0
@@ -3353,13 +3383,39 @@ func _load_game() -> void:
 		_set_message("WELCOME BACK  •  your valley remembers.", 3.0)
 
 func _character_snapshot() -> Dictionary:
-	return {"inventory":inventory.duplicate(true),"equipment":{},"attributes":{"strength":10,"dexterity":10,"intelligence":10,"vitality":10},"bars":{"health":health,"health_max":100.0,"stamina":stamina,"stamina_max":100.0,"mana":100.0,"mana_max":100.0,"hunger":hunger,"hunger_max":100.0,"thirst":thirst,"thirst_max":100.0},"cooldowns":{}}
+	return {
+		"inventory": inventory.duplicate(true),
+		"equipment": equipment.duplicate(true),
+		"attributes": character_attributes.duplicate(true),
+		"bars": {"health":health,"health_max":max_health,"stamina":stamina,"stamina_max":max_stamina,"mana":mana,"mana_max":max_mana,"hunger":hunger,"hunger_max":100.0,"thirst":thirst,"thirst_max":100.0},
+		"cooldowns": ability_cooldowns.duplicate(true)
+	}
 
 func _equip_item(item_id: String) -> void:
-	_set_message("Equipment system is being connected.", 2.0)
+	var recipe: Dictionary = GEAR_DATA.get(item_id, {})
+	if recipe.is_empty() or int(inventory.get(item_id, 0)) < 1:
+		return
+	var slot_id: String = str(recipe.get("slot", ""))
+	var previous: String = str(equipment.get(slot_id, ""))
+	_consume_item(item_id, 1)
+	if previous != "":
+		_add_item(previous, 1)
+	equipment[slot_id] = item_id
+	_recalculate_character_stats()
+	_update_inventory_text()
+	_set_message("EQUIPPED  •  %s" % item_id.replace("_", " ").to_upper(), 2.0)
+	_save_game()
 
 func _unequip_slot(slot_id: String) -> void:
-	_set_message("No equipment is assigned to this slot yet.", 2.0)
+	var previous: String = str(equipment.get(slot_id, ""))
+	if previous == "":
+		return
+	equipment[slot_id] = ""
+	_add_item(previous, 1)
+	_recalculate_character_stats()
+	_update_inventory_text()
+	_set_message("UNEQUIPPED  •  returned to your pack.", 2.0)
+	_save_game()
 
 func _use_inventory_item(item_id: String) -> void:
 	if item_id == "berries":
@@ -3369,7 +3425,108 @@ func _use_inventory_item(item_id: String) -> void:
 	_update_inventory_text()
 
 func _activate_ability(ability_id: String) -> void:
-	_set_message("Ability system is being connected.", 2.0)
+	if float(ability_cooldowns.get(ability_id, 0.0)) > 0.0:
+		return
+	var costs: Dictionary = {"mend":30.0,"dash":20.0,"fortify":25.0,"forager":20.0,"emberlight":15.0,"watersense":15.0}
+	var cost: float = float(costs.get(ability_id, 999.0))
+	if mana < cost:
+		_set_message("Not enough mana. Recover before using this ability.", 2.0)
+		return
+	var cooldown: float = 12.0
+	match ability_id:
+		"mend":
+			if health >= max_health:
+				_set_message("Your health is already full.", 1.8)
+				return
+			health = minf(max_health, health + 35.0 + float(character_attributes.get("intelligence",10)))
+			cooldown = 18.0
+			_set_message("MEND  •  wounds knit beneath a green glow.", 2.0)
+		"dash":
+			ability_buffs["dash"] = 2.4
+			cooldown = 10.0
+			_set_message("DASH  •  a burst of frontier speed.", 1.8)
+		"fortify":
+			ability_buffs["fortify"] = 18.0
+			cooldown = 28.0
+			_set_message("FORTIFY  •  survival attrition reduced for 18 seconds.", 2.0)
+		"forager":
+			ability_buffs["forager"] = 25.0
+			cooldown = 30.0
+			_set_message("FORAGER'S FOCUS  •  gather one extra resource while active.", 2.0)
+		"emberlight":
+			if not is_instance_valid(ability_light):
+				ability_light = OmniLight3D.new()
+				ability_light.name = "EmberlightAbility"
+				ability_light.light_color = Color(1.0,0.55,0.20)
+				ability_light.light_energy = 1.8
+				ability_light.omni_range = 10.0
+				player.add_child(ability_light)
+				ability_light.position = Vector3(0.0,2.2,0.0)
+				ability_light.visible = true
+			ability_buffs["emberlight"] = 20.0
+			cooldown = 24.0
+			_set_message("EMBERLIGHT  •  a guiding flame surrounds you.", 2.0)
+		"watersense":
+			if _is_near_water():
+				thirst = minf(100.0, thirst + 28.0)
+				_set_message("WATER SENSE  •  fresh river water gathered.", 2.0)
+			else:
+				_set_message("WATER SENSE  •  follow the river's blue shimmer.", 2.0)
+			cooldown = 20.0
+		_:
+			return
+	mana = maxf(0.0, mana - cost)
+	ability_cooldowns[ability_id] = cooldown
+	_update_inventory_text()
+	_save_game()
+
+func _craft_gear(item_id: String) -> void:
+	var recipe: Dictionary = GEAR_DATA.get(item_id, {})
+	if recipe.is_empty():
+		return
+	var slot_id: String = str(recipe.get("slot", ""))
+	if int(inventory.get(item_id, 0)) > 0 or str(equipment.get(slot_id, "")) == item_id:
+		_set_message("You already own this piece of gear.", 2.0)
+		return
+	if not _is_near_workbench():
+		_set_message("Gear crafting requires a nearby workbench.", 2.2)
+		return
+	var costs: Dictionary = recipe.get("cost", {})
+	for resource_id in costs:
+		if int(inventory.get(str(resource_id), 0)) < int(costs[resource_id]):
+			_set_message("Missing materials for this gear.", 2.0)
+			return
+	for resource_id in costs:
+		_consume_item(str(resource_id), int(costs[resource_id]))
+	_add_item(item_id, 1)
+	_set_message("CRAFTED  •  %s is ready to equip." % item_id.replace("_", " ").to_upper(), 2.5)
+	_update_inventory_text()
+	_save_game()
+
+func _recalculate_character_stats() -> void:
+	character_attributes = {"strength":10,"dexterity":10,"intelligence":10,"vitality":10}
+	for slot_value in equipment.keys():
+		var gear: Dictionary = GEAR_DATA.get(str(equipment[slot_value]), {})
+		var modifiers: Dictionary = gear.get("stats", {})
+		for stat_id in modifiers:
+			character_attributes[stat_id] = int(character_attributes.get(stat_id,10)) + int(modifiers[stat_id])
+	max_health = 100.0 + float(character_attributes.get("vitality",10)-10) * 3.0
+	max_stamina = 100.0 + float(character_attributes.get("dexterity",10)-10) * 2.0
+	max_mana = 60.0 + float(character_attributes.get("intelligence",10)) * 5.0
+	move_speed = 5.2 + float(character_attributes.get("dexterity",10)-10) * 0.025
+	health = clampf(health,0.0,max_health)
+	stamina = clampf(stamina,0.0,max_stamina)
+	mana = clampf(mana,0.0,max_mana)
+
+func _update_ability_timers(delta: float) -> void:
+	for id in ability_cooldowns:
+		ability_cooldowns[id] = maxf(0.0,float(ability_cooldowns[id])-delta)
+	for id in ability_buffs:
+		ability_buffs[id] = maxf(0.0,float(ability_buffs[id])-delta)
+	if float(ability_buffs.get("emberlight",0.0)) <= 0.0 and is_instance_valid(ability_light):
+		ability_light.visible = false
+	if is_instance_valid(character_screen) and is_inventory_open:
+		character_screen.refresh(_character_snapshot())
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
