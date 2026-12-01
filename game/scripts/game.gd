@@ -20,7 +20,8 @@ const GEAR_DATA: Dictionary = {
 	"traveler_vest": {"slot":"chest","cost":{"fiber":12,"wood":4},"stats":{"vitality":3,"strength":1}},
 	"grip_gloves": {"slot":"hands","cost":{"fiber":6,"wood":2},"stats":{"strength":1,"dexterity":1}},
 	"trail_boots": {"slot":"legs","cost":{"fiber":8,"wood":3},"stats":{"dexterity":2,"vitality":1}},
-	"wood_shield": {"slot":"shield","cost":{"wood":7,"fiber":4},"stats":{"vitality":2}}
+	"wood_shield": {"slot":"shield","cost":{"wood":7,"fiber":4},"stats":{"vitality":2}},
+	"astral_crown": {"slot":"head","cost":{},"stats":{"intelligence":12,"vitality":8,"dexterity":4}}
 }
 const WORLD_RADIUS: float = 92.0
 const TERRAIN_SEGMENTS: int = 256

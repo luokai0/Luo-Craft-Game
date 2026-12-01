@@ -413,17 +413,16 @@ func _spawn_stage_guardian(spawn_position: Vector3, floor: int, is_boss: bool) -
 	var base_health: float = 72.0 + float(floor) * 1.35
 	if is_boss:
 		base_health *= 2.2
+		guardian.scale = Vector3.ONE * float(progression.call("boss_scale_for_floor", floor))
 	guardian.set("health", base_health)
 	guardian.set("max_health", base_health)
 	guardian.set("attack_damage", 9.0 + float(floor) * 0.12 + (5.0 if is_boss else 0.0))
-	if is_boss:
-		var body_visual: MeshInstance3D = guardian.get("body_visual") as MeshInstance3D
-		if body_visual != null:
-			body_visual.scale *= Vector3(1.35, 1.35, 1.35)
 	guardian.add_to_group("hostile")
 	guardian.connect("defeated", Callable(controller, "_on_duskfang_defeated"))
 	guardian.connect("defeated", Callable(self, "_on_guardian_defeated"))
 	stage_root.add_child(guardian)
+	if is_boss:
+		call_deferred("_apply_boss_visual", guardian, stage_theme.get("accent", Color(0.65, 0.5, 1.0)))
 	var enemies: Array = controller.get("hostile_agents")
 	enemies.append(guardian)
 
@@ -448,13 +447,41 @@ func _complete_active_floor() -> void:
 	for value in result.get("cleared", []):
 		cleared_floors.append(int(value))
 	if bool(result.get("newly_cleared", false)):
-		var reward_count: int = 1 + int(active_floor / 10)
-		controller.call("_add_item", "tower_essence", reward_count)
-		_show_message("FLOOR %03d CONQUERED  •  +%d TOWER ESSENCE  •  NEXT FLOOR %03d" % [active_floor, reward_count, highest_unlocked], 4.0)
+		var rewards: Dictionary = progression.call("floor_reward", active_floor)
+		var reward_summary: Array[String] = []
+		for item_id in rewards:
+			var reward_amount: int = int(rewards[item_id])
+			controller.call("_add_item", str(item_id), reward_amount)
+			reward_summary.append("%s x%d" % [str(item_id).replace("_", " ").to_upper(), reward_amount])
+		if active_floor == 100:
+			_show_message("THE CELESTIAL THRONE IS CONQUERED  •  ASTRAL CROWN CLAIMED!", 5.0)
+		else:
+			_show_message("FLOOR %03d CONQUERED  •  %s  •  NEXT FLOOR %03d" % [active_floor, "  /  ".join(reward_summary), highest_unlocked], 4.0)
 	else:
 		_show_message("FLOOR %03d REPLAY COMPLETE  •  progression preserved." % active_floor, 3.0)
 	controller.call("_update_inventory_text")
 	controller.call("_save_game")
+
+
+func _apply_boss_visual(enemy: CharacterBody3D, accent: Color) -> void:
+	if not is_instance_valid(enemy):
+		return
+	var body_visual: MeshInstance3D = enemy.get("body_visual") as MeshInstance3D
+	if body_visual == null:
+		return
+	var source_material: Material = body_visual.material_override
+	if source_material == null and body_visual.mesh != null and body_visual.mesh.get_surface_count() > 0:
+		source_material = body_visual.mesh.surface_get_material(0)
+	if source_material == null:
+		return
+	var boss_material: StandardMaterial3D = source_material.duplicate() as StandardMaterial3D
+	if boss_material == null:
+		return
+	boss_material.albedo_color = boss_material.albedo_color.lerp(accent, 0.28)
+	boss_material.emission_enabled = true
+	boss_material.emission = accent
+	boss_material.emission_energy_multiplier = 0.38
+	body_visual.material_override = boss_material
 
 
 func _clear_active_stage() -> void:

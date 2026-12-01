@@ -59,3 +59,19 @@ func complete_floor(floor: int, highest_unlocked: int, cleared: Array) -> Dictio
 	var next_floor: int = mini(floor + 1, MAX_FLOORS)
 	var updated_highest: int = maxi(safe_highest, next_floor)
 	return {"highest_unlocked": updated_highest, "cleared": normalized_cleared, "newly_cleared": newly_cleared, "valid": true}
+
+
+func floor_reward(floor: int) -> Dictionary:
+	if not validate_floor(floor):
+		return {}
+	if floor == MAX_FLOORS:
+		return {"tower_essence": 20, "astral_crown": 1}
+	return {"tower_essence": 1 + int(floor / 10)}
+
+
+func boss_scale_for_floor(floor: int) -> float:
+	if not validate_floor(floor) or floor % 10 != 0:
+		return 1.0
+	if floor == MAX_FLOORS:
+		return 1.65
+	return 1.38
