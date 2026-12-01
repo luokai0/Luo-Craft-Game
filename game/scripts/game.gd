@@ -2261,29 +2261,29 @@ func _create_player_visual() -> void:
 		eye_socket.height = 0.125
 		eye_socket.radial_segments = 12
 		eye_socket.rings = 7
-		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeWhiteLeft" if side < 0.0 else "EyeWhiteRight", eye_socket, eye_white, Vector3(side * 0.085, 2.67, -0.219), Vector3.ZERO, Vector3(1.0, 1.10, 0.48))
-		player_eye_parts.append(eye_part)
-		player_eye_base_scales.append(eye_part.scale)
+		var eye_white_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeWhiteLeft" if side < 0.0 else "EyeWhiteRight", eye_socket, eye_white, Vector3(side * 0.085, 2.67, -0.219), Vector3.ZERO, Vector3(1.0, 1.10, 0.48))
+		player_eye_parts.append(eye_white_part)
+		player_eye_base_scales.append(eye_white_part.scale)
 		var iris: SphereMesh = SphereMesh.new()
 		iris.radius = 0.045
 		iris.height = 0.075
 		iris.radial_segments = 12
 		iris.rings = 7
-		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimeIrisLeft" if side < 0.0 else "AnimeIrisRight", iris, iris_material, Vector3(side * 0.085, 2.67, -0.253), Vector3.ZERO, Vector3(1.0, 1.08, 0.42))
-		player_eye_parts.append(eye_part)
-		player_eye_base_scales.append(eye_part.scale)
+		var eye_iris_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimeIrisLeft" if side < 0.0 else "AnimeIrisRight", iris, iris_material, Vector3(side * 0.085, 2.67, -0.253), Vector3.ZERO, Vector3(1.0, 1.08, 0.42))
+		player_eye_parts.append(eye_iris_part)
+		player_eye_base_scales.append(eye_iris_part.scale)
 		var pupil: SphereMesh = SphereMesh.new()
 		pupil.radius = 0.022
 		pupil.height = 0.04
-		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimePupilLeft" if side < 0.0 else "AnimePupilRight", pupil, eye_black, Vector3(side * 0.085, 2.665, -0.273), Vector3.ZERO, Vector3(1.0, 1.0, 0.40))
-		player_eye_parts.append(eye_part)
-		player_eye_base_scales.append(eye_part.scale)
+		var eye_pupil_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimePupilLeft" if side < 0.0 else "AnimePupilRight", pupil, eye_black, Vector3(side * 0.085, 2.665, -0.273), Vector3.ZERO, Vector3(1.0, 1.0, 0.40))
+		player_eye_parts.append(eye_pupil_part)
+		player_eye_base_scales.append(eye_pupil_part.scale)
 		var eye_glint: SphereMesh = SphereMesh.new()
 		eye_glint.radius = 0.012
 		eye_glint.height = 0.018
-		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeGlintLeft" if side < 0.0 else "EyeGlintRight", eye_glint, eye_white, Vector3(side * 0.085 - 0.014, 2.689, -0.282), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
-		player_eye_parts.append(eye_part)
-		player_eye_base_scales.append(eye_part.scale)
+		var eye_glint_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeGlintLeft" if side < 0.0 else "EyeGlintRight", eye_glint, eye_white, Vector3(side * 0.085 - 0.014, 2.689, -0.282), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
+		player_eye_parts.append(eye_glint_part)
+		player_eye_base_scales.append(eye_glint_part.scale)
 		var brow: BoxMesh = BoxMesh.new()
 		brow.size = Vector3(0.12, 0.026, 0.028)
 		_add_player_part("BrowLeft" if side < 0.0 else "BrowRight", brow, hair_material, Vector3(side * 0.085, 2.755, -0.225), Vector3(0.0, 0.0, side * -8.0), Vector3.ONE)
