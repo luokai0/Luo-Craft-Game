@@ -32,7 +32,7 @@ func _run() -> void:
 		failures.append("100-stage tower progression system is missing")
 	else:
 		var tower: RefCounted = tower_script.new()
-		if int(tower.call("MAX_FLOORS")) != 100:
+		if int(tower_script.get_script_constant_map().get("MAX_FLOORS", 0)) != 100:
 			failures.append("tower must expose exactly 100 floors")
 		if not bool(tower.call("can_enter_floor", 1, 1)) or bool(tower.call("can_enter_floor", 2, 1)):
 			failures.append("tower floor unlock gate is incorrect")
