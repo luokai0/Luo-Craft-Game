@@ -114,6 +114,29 @@ func _run() -> void:
 			failures.append("tower entrance gate is not physically interactive")
 		if int(tower_system.call("get_highest_unlocked")) != 1:
 			failures.append("new tower progression must begin with floor 1 unlocked")
+		var tower_player: CharacterBody3D = game.get("player") as CharacterBody3D
+		var valley_position_before_tower: Vector3 = tower_player.global_position if tower_player != null else Vector3.ZERO
+		if not bool(tower_system.call("enter_floor", 1)):
+			failures.append("tower gate could not enter the first unlocked miniature world")
+		else:
+			var stage_root: Node3D = tower_system.get("stage_root") as Node3D
+			if stage_root == null or stage_root.get_node_or_null("StageGroundCollision") == null:
+				failures.append("tower floor did not build its floating-world ground and collision")
+			if tower_player == null or tower_player.global_position.y < 900.0:
+				failures.append("tower entrance did not safely transfer the player into the stage world")
+			tower_system.call("_on_guardian_defeated", "tower_guardian_001")
+			var sigil: Node3D = stage_root.get_node_or_null("FloorSigilInteraction") as Node3D if stage_root != null else null
+			if sigil == null:
+				failures.append("tower floor is missing its conquerable sigil")
+			else:
+				tower_system.call("handle_interaction", sigil)
+			if int(tower_system.call("get_highest_unlocked")) != 2 or not tower_system.call("get_cleared_floors").has(1):
+				failures.append("claiming the first tower sigil did not unlock floor 2")
+			tower_system.call("return_to_valley")
+			if bool(tower_system.call("is_inside_tower")):
+				failures.append("tower return portal did not exit the stage world")
+			if tower_player != null and tower_player.global_position.distance_to(valley_position_before_tower) > 0.05:
+				failures.append("tower return portal did not restore the exact valley position")
 	var field_journal: Label = game.get("quest_label") as Label
 	if field_journal == null or field_journal.name != "FieldQuestTracker":
 		failures.append("field journal quest tracker is missing")
