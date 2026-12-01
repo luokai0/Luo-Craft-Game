@@ -132,6 +132,7 @@ var attack_swing: float = 0.0
 var enemies_defeated_total: int = 0
 var resources_gathered_total: int = 0
 var quest_label: Label
+var field_quest_completed: bool = false
 var weather_intensity: float = 0.0
 var weather_target: float = 0.0
 var weather_change_timer: float = 48.0
@@ -2714,6 +2715,12 @@ func _create_hud() -> void:
 	survival_label.add_theme_font_size_override("font_size", 12)
 	survival_label.add_theme_color_override("font_color", Color(0.65, 0.86, 0.98))
 	top_box.add_child(survival_label)
+	quest_label = Label.new()
+	quest_label.name = "FieldQuestTracker"
+	quest_label.text = "FIELD JOURNAL  •  Defeat Duskfangs 0/3"
+	quest_label.add_theme_font_size_override("font_size", 12)
+	quest_label.add_theme_color_override("font_color", Color(0.70, 0.88, 1.0))
+	top_box.add_child(quest_label)
 
 	message_label = Label.new()
 	message_label.name = "WorldMessage"
@@ -2993,6 +3000,8 @@ func _interact() -> void:
 	var node: Node3D = target as Node3D
 	var world_id: String = str(node.get_meta("world_id", ""))
 	var resource_type: String = str(node.get_meta("resource_type", ""))
+	resources_gathered_total += 1
+	_update_field_quest()
 	var amount: int = int(node.get_meta("resource_amount", 1))
 	if float(ability_buffs.get("forager",0.0)) > 0.0:
 		amount += 1
@@ -3081,6 +3090,8 @@ func _on_duskfang_defeated(enemy_id: String) -> void:
 			hostile_agents.erase(enemy)
 	_add_item("fiber", 2)
 	_add_item("berries", 1)
+	enemies_defeated_total += 1
+	_update_field_quest()
 	_set_message("DUSKFANG DEFEATED  •  +2 FIBER  +1 BERRY", 3.0)
 	_update_inventory_text()
 
@@ -3142,6 +3153,23 @@ func _update_weather(delta: float) -> void:
 		world_environment_resource.fog_light_color = fog_base.lerp(Color(0.55, 0.66, 0.76), weather_intensity)
 	if is_instance_valid(sky_material):
 		sky_material.set_shader_parameter("cloud_strength", 0.72 + weather_intensity * 0.24)
+
+
+func _update_field_quest() -> void:
+	if not is_instance_valid(quest_label):
+		return
+	if field_quest_completed:
+		quest_label.text = "FIELD JOURNAL  •  VALLEY SCOUT COMPLETE  ★"
+	elif enemies_defeated_total < 3:
+		quest_label.text = "FIELD JOURNAL  •  Duskfangs %d/3" % enemies_defeated_total
+	elif resources_gathered_total < 8:
+		quest_label.text = "FIELD JOURNAL  •  Gather resources %d/8" % resources_gathered_total
+	else:
+		field_quest_completed = true
+		character_attributes["dexterity"] = int(character_attributes.get("dexterity", 10)) + 1
+		_recalculate_character_stats()
+		quest_label.text = "FIELD JOURNAL  •  VALLEY SCOUT COMPLETE  ★"
+		_set_message("SCOUT QUEST COMPLETE  •  +1 DEXTERITY", 3.5)
 
 
 func _spawn_gather_feedback(position_in_world: Vector3, resource_type: String) -> void:
@@ -3548,6 +3576,7 @@ func _consume_item(item_id: String, amount: int) -> bool:
 	return true
 
 func _update_inventory_text() -> void:
+	_update_field_quest()
 	if is_instance_valid(character_screen) and is_inventory_open:
 		character_screen.call("refresh", _character_snapshot())
 	if not is_instance_valid(inventory_label):
@@ -3719,7 +3748,7 @@ func _save_game() -> void:
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
 	var payload: Dictionary = {
-		"version": 8,
+		"version": 9,
 		"world_generation_version": WORLD_GENERATION_VERSION,
 		"seed": WORLD_SEED,
 		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
@@ -3734,7 +3763,8 @@ func _save_game() -> void:
 		"shelters": shelters,
 		"workbenches": workbenches,
 		"regrowth_data": regrowth_data.duplicate(true),
-		"regrowth_timers": regrowth_timers.duplicate(true)
+		"regrowth_timers": regrowth_timers.duplicate(true),
+		"field_quest": {"enemies_defeated": enemies_defeated_total, "resources_gathered": resources_gathered_total, "completed": field_quest_completed}
 	}
 	var result: Error = SaveSystem.save_atomic(SAVE_PATH, payload)
 	if result == OK:
@@ -3747,7 +3777,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 8:
+	if version < 1 or version > 9:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -3764,6 +3794,11 @@ func _load_game() -> void:
 	mana = clampf(float(data.get("mana", mana)), 0.0, 250.0)
 	world_time = fposmod(float(data.get("world_time", world_time)), 1.0)
 	world_day = maxi(1, int(data.get("world_day", 1)))
+	var saved_quest: Variant = data.get("field_quest", {})
+	if saved_quest is Dictionary:
+		enemies_defeated_total = maxi(0, int(saved_quest.get("enemies_defeated", 0)))
+		resources_gathered_total = maxi(0, int(saved_quest.get("resources_gathered", 0)))
+		field_quest_completed = bool(saved_quest.get("completed", false))
 	var survival: Variant = data.get("survival", {})
 	if survival is Dictionary:
 		hunger = clampf(float(survival.get("hunger", hunger)), 0.0, 100.0)

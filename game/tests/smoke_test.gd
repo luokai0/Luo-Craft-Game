@@ -55,6 +55,11 @@ func _run() -> void:
 	var player_visual: Node3D = game.get("player_visual_root") as Node3D
 	if player_visual == null or player_visual.get_node_or_null("AnimeIrisLeft") == null or player_visual.get_node_or_null("AnimeHairCap") == null:
 		failures.append("player anime face and hair details are missing")
+	var field_journal: Label = game.get("quest_label") as Label
+	if field_journal == null or field_journal.name != "FieldQuestTracker":
+		failures.append("field journal quest tracker is missing")
+	if not game.has_method("_update_field_quest") or not game.has_method("_update_combat_timers"):
+		failures.append("combat progression update hooks are missing")
 	var hostiles: Array = game.get("hostile_agents")
 	if hostiles.size() != 3:
 		failures.append("the opening world does not contain three seeded Duskfang encounters")
@@ -65,6 +70,10 @@ func _run() -> void:
 		var enemy_hit: bool = bool(hostiles[0].call("take_damage", 10.0, game.get("player")))
 		if not enemy_hit or float(hostiles[0].get("health")) >= enemy_before:
 			failures.append("Duskfang did not accept and apply player damage")
+	if hostiles.size() > 0 and hostiles[0] != null:
+		var reaction_method: bool = hostiles[0].has_method("apply_hit_reaction")
+		if not reaction_method:
+			failures.append("Duskfang impact reaction contract is missing")
 	if player_visual != null and player_visual.get_node_or_null("AnimeHairPivot_0/AnimeHairLock_0") == null:
 		failures.append("player animated anime hair lock is missing")
 	var anime_camera_pivot: Node3D = game.get("camera_pivot") as Node3D
