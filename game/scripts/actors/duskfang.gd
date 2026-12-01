@@ -26,6 +26,7 @@ var lost_target_timer: float = 0.0
 var wander_timer: float = 0.0
 var wander_direction: Vector3 = Vector3.FORWARD
 var animation_clock: float = 0.0
+var hit_reaction_timer: float = 0.0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var body_visual: MeshInstance3D
 var head_pivot: Node3D
@@ -85,6 +86,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = -0.18
 	move_and_slide()
+	hit_reaction_timer = maxf(0.0, hit_reaction_timer - delta)
 	_update_animation(delta)
 
 
@@ -192,6 +194,19 @@ func take_damage(amount: float, _source: Node3D) -> bool:
 	return true
 
 
+func apply_hit_reaction(attacker_position: Vector3, combo_step: int) -> void:
+	if state == State.DEAD:
+		return
+	var away: Vector3 = global_position - attacker_position
+	away.y = 0.0
+	if away.length_squared() > 0.001:
+		away = away.normalized()
+		velocity.x = away.x * (2.2 + float(combo_step) * 0.65)
+		velocity.z = away.z * (2.2 + float(combo_step) * 0.65)
+	hit_reaction_timer = 0.16
+	_change_state(State.RECOVER, 0.16)
+
+
 func _die() -> void:
 	_change_state(State.DEAD, 0.0)
 	velocity = Vector3.ZERO
@@ -210,6 +225,7 @@ func _update_animation(delta: float) -> void:
 	if is_instance_valid(body_visual):
 		body_visual.position.y = 0.82 + (absf(sin(animation_clock)) * 0.055 if moving else sin(animation_clock) * 0.018)
 		body_visual.rotation.z = clampf(-velocity.x * 0.035, -0.12, 0.12)
+		body_visual.modulate = Color(1.0, 0.72, 0.78) if hit_reaction_timer > 0.0 else Color.WHITE
 	if is_instance_valid(head_pivot):
 		var telegraph: float = 1.0 if state == State.WINDUP else 0.0
 		head_pivot.rotation.x = lerpf(head_pivot.rotation.x, -0.30 * telegraph + sin(animation_clock * 0.42) * 0.025, 1.0 - exp(-8.0 * delta))

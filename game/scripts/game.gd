@@ -2493,6 +2493,13 @@ func _update_player_animation(delta: float) -> void:
 		var hair_motion: float = sin(wind_clock * 2.4 + float(i) * 0.9) * (0.045 if moving else 0.022)
 		player_hair_pivots[i].rotation = base_rotation + Vector3(hair_motion * 0.35, 0.0, hair_motion)
 	_update_player_blink(delta)
+	if attack_swing > 0.0:
+		var swing_curve: float = sin((1.0 - attack_swing / 0.28) * PI)
+		for arm_index in range(player_arm_pivots.size()):
+			player_arm_pivots[arm_index].rotation.z = (0.72 if arm_index == 0 else -0.22) * swing_curve
+	else:
+		for arm_pivot in player_arm_pivots:
+			arm_pivot.rotation.z = move_toward(arm_pivot.rotation.z, 0.0, delta * 8.0)
 	player_visual_root.rotation.x = -0.075 * run_weight if moving else 0.0
 	if airborne:
 		player_visual_root.rotation.x = -0.10 if player.velocity.y > 0.0 else 0.12
@@ -3031,7 +3038,7 @@ func _spawn_duskfangs() -> void:
 
 
 func _attack_enemy(enemy: Node3D) -> void:
-	if not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
+	if attack_recovery > 0.0 or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
 		return
 	var strength: float = float(character_attributes.get("strength", 10))
 	var damage: float = 9.0 + maxf(0.0, strength - 10.0) * 1.35
