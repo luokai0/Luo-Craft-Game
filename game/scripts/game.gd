@@ -8,6 +8,7 @@ const SaveSystem = preload("res://scripts/systems/save_system.gd")
 const CharacterScreen = preload("res://scripts/ui/character_screen.gd")
 const TerrainSampler = preload("res://scripts/world/terrain_sampler.gd")
 const Duskfang = preload("res://scripts/actors/duskfang.gd")
+const TowerSystemScript = preload("res://scripts/systems/tower_system.gd")
 const CRAFTING_RECIPES: Dictionary = {
 	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
 	"stone_pickaxe": preload("res://data/recipes/stone_pickaxe.tres"),
@@ -79,6 +80,7 @@ var forest_floor_instances: MultiMeshInstance3D
 var fallen_log_instances: MultiMeshInstance3D
 var river_reed_instances: MultiMeshInstance3D
 var world_root: Node3D
+var tower_system: Node
 var ui_layer: CanvasLayer
 var hud: Control
 var inventory_panel: PanelContainer
@@ -218,6 +220,10 @@ func _ready() -> void:
 	_scatter_wildlife()
 	_create_anime_atmosphere()
 	_create_player()
+	tower_system = TowerSystemScript.new()
+	tower_system.name = "TowerSystem"
+	world_root.add_child(tower_system)
+	tower_system.call("configure", self, world_root, player, Callable(self, "_height_at"))
 	_create_hud()
 	_load_game()
 	_recalculate_character_stats()
@@ -360,6 +366,8 @@ func _update_camera_collision() -> void:
 
 
 func _constrain_player_to_world() -> void:
+	if is_instance_valid(tower_system) and bool(tower_system.call("is_inside_tower")):
+		return
 	if not is_instance_valid(player):
 		return
 	var horizontal: Vector2 = Vector2(player.global_position.x, player.global_position.z)
@@ -2988,6 +2996,8 @@ func _interact() -> void:
 			_set_message("Nothing in reach. Gather resources or find the river.", 2.0)
 		return
 	var target: Object = interaction_ray.get_collider()
+	if target is Node3D and is_instance_valid(tower_system) and bool(tower_system.call("handle_interaction", target as Node3D)):
+		return
 	if target is Node3D and target.has_meta("enemy_id"):
 		_attack_enemy(target as Node3D)
 		return
@@ -3749,11 +3759,14 @@ func _save_game() -> void:
 		var point: Vector3 = workbench_positions[i]
 		var facing: float = workbench_facings[i] if i < workbench_facings.size() else 0.0
 		workbenches.append([point.x, point.y, point.z, facing])
+	var save_position: Vector3 = player.global_position
+	if is_instance_valid(tower_system) and bool(tower_system.call("is_inside_tower")):
+		save_position = tower_system.call("get_valley_return_position")
 	var payload: Dictionary = {
-		"version": 9,
+		"version": 10,
 		"world_generation_version": WORLD_GENERATION_VERSION,
 		"seed": WORLD_SEED,
-		"player_position": [player.global_position.x, player.global_position.y, player.global_position.z],
+		"player_position": [save_position.x, save_position.y, save_position.z],
 		"inventory": inventory.duplicate(true),
 		"equipment": equipment.duplicate(true),
 		"mana": mana,
@@ -3767,7 +3780,8 @@ func _save_game() -> void:
 		"regrowth_data": regrowth_data.duplicate(true),
 		"regrowth_timers": regrowth_timers.duplicate(true),
 		"field_quest": {"enemies_defeated": enemies_defeated_total, "resources_gathered": resources_gathered_total, "completed": field_quest_completed},
-		"character_attributes": character_attributes.duplicate(true)
+		"character_attributes": character_attributes.duplicate(true),
+		"tower": tower_system.call("serialize_state") if is_instance_valid(tower_system) else {}
 	}
 	var result: Error = SaveSystem.save_atomic(SAVE_PATH, payload)
 	if result == OK:
@@ -3780,7 +3794,7 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	var version: int = int(data.get("version", 0))
-	if version < 1 or version > 9:
+	if version < 1 or version > 10:
 		_set_message("A save from another game version was not loaded.", 3.0)
 		return
 	var saved_inventory: Variant = data.get("inventory", {})
@@ -3884,6 +3898,10 @@ func _load_game() -> void:
 				workbench_positions.append(point)
 				workbench_facings.append(facing)
 				_create_workbench(point, facing)
+	if is_instance_valid(tower_system):
+		var saved_tower: Variant = data.get("tower", {})
+		if saved_tower is Dictionary:
+			tower_system.call("load_state", saved_tower)
 	if world_layout_migrated:
 		_set_message("VALLEY RENEWED  •  your camp and progress are preserved.", 4.0)
 	else:
