@@ -65,7 +65,7 @@ func _run() -> void:
 		var enemy_hit: bool = bool(hostiles[0].call("take_damage", 10.0, game.get("player")))
 		if not enemy_hit or float(hostiles[0].get("health")) >= enemy_before:
 			failures.append("Duskfang did not accept and apply player damage")
-	elif player_visual.get_node_or_null("AnimeHairPivot_0/AnimeHairLock_0") == null:
+	if player_visual != null and player_visual.get_node_or_null("AnimeHairPivot_0/AnimeHairLock_0") == null:
 		failures.append("player animated anime hair lock is missing")
 	var anime_camera_pivot: Node3D = game.get("camera_pivot") as Node3D
 	if anime_camera_pivot == null or not anime_camera_pivot.top_level or not bool(game.get("camera_follow_initialized")):

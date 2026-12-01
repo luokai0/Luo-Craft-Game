@@ -249,7 +249,12 @@ func _build_visual() -> void:
 		horn_mesh.bottom_radius = 0.10
 		horn_mesh.height = 0.38
 		horn_mesh.radial_segments = 6
-		_add_mesh(head, "MoonHorn_%s" % str(side), horn_mesh, horn, Vector3(side * 0.22, 0.38, 0.0), Vector3(-18.0, 0.0, side * 24.0), Vector3.ONE)
+		var horn_pivot: Node3D = Node3D.new()
+		horn_pivot.name = "MoonHornPivot_%s" % str(side)
+		horn_pivot.position = Vector3(side * 0.22, 0.38, 0.0)
+		horn_pivot.rotation_degrees = Vector3(-18.0, 0.0, side * 24.0)
+		head.add_child(horn_pivot)
+		_add_mesh(horn_pivot, "MoonHorn_%s" % str(side), horn_mesh, horn, Vector3.ZERO, Vector3.ONE)
 	tail_pivot = Node3D.new()
 	tail_pivot.name = "TailPivot"
 	tail_pivot.position = Vector3(0.0, 1.02, 0.60)
