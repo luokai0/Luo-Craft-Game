@@ -39,11 +39,37 @@ var bars: Dictionary = {}
 var attrs: Dictionary = {}
 var gear_buttons: Dictionary = {}
 var skill_buttons: Dictionary = {}
+var _screen_tween: Tween
 
 func _ready() -> void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter = Control.MOUSE_FILTER_STOP
+ pivot_offset_ratio = Vector2(0.5, 0.5)
  _build()
+
+func animate_open() -> void:
+ visible = true
+ if is_instance_valid(_screen_tween) and _screen_tween.is_running():
+  _screen_tween.kill()
+ modulate.a = 0.0
+ scale = Vector2(0.965, 0.965)
+ _screen_tween = create_tween().set_parallel(true).set_ignore_time_scale(true)
+ _screen_tween.tween_property(self, "modulate:a", 1.0, 0.20)
+ _screen_tween.tween_property(self, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func animate_close() -> void:
+ if not visible:
+  return
+ if is_instance_valid(_screen_tween) and _screen_tween.is_running():
+  _screen_tween.kill()
+ _screen_tween = create_tween().set_parallel(true).set_ignore_time_scale(true)
+ _screen_tween.tween_property(self, "modulate:a", 0.0, 0.14)
+ _screen_tween.tween_property(self, "scale", Vector2(0.985, 0.985), 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+ _screen_tween.chain().tween_callback(func() -> void:
+  visible = false
+  modulate.a = 1.0
+  scale = Vector2.ONE
+ )
 
 func _style(fill: Color, edge: Color = GOLD) -> StyleBoxFlat:
  var s := StyleBoxFlat.new()

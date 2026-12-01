@@ -46,6 +46,16 @@ func _run() -> void:
 	var world_sun: DirectionalLight3D = game.get("sun") as DirectionalLight3D
 	if world_sun == null:
 		failures.append("world key light is missing")
+	var flowers: MultiMeshInstance3D = game.get("wildflower_instances") as MultiMeshInstance3D
+	if flowers == null or not (flowers.material_override is ShaderMaterial):
+		failures.append("wildflowers are missing their wind animation material")
+	var character_screen: Control = game.get("character_screen") as Control
+	if character_screen == null or not character_screen.has_method("animate_open") or not character_screen.has_method("animate_close"):
+		failures.append("character screen is missing coordinated open/close animations")
+	var initial_wind: float = float(game.get("wind_clock"))
+	game.call("_update_world_ambience", 0.25)
+	if float(game.get("wind_clock")) <= initial_wind:
+		failures.append("world ambience clock did not advance")
 	elif active_renderer == "gl_compatibility" and world_sun.shadow_enabled:
 		failures.append("Compatibility fallback must keep directional shadows disabled")
 	elif active_renderer == "mobile" and not world_sun.shadow_enabled:

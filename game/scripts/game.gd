@@ -100,6 +100,9 @@ var regrowth_data: Dictionary = {}
 var regrowth_timers: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
 var tree_crowns: Array[Node3D] = []
+var wildflower_material: ShaderMaterial
+var message_tween: Tween
+var last_day_phase: String = ""
 var campfire_lights: Array[OmniLight3D] = []
 var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
@@ -215,7 +218,15 @@ func _process(delta: float) -> void:
 	if message_seconds > 0.0:
 		message_seconds -= delta
 		if message_seconds <= 0.0 and is_instance_valid(message_label):
-			message_label.text = ""
+			message_seconds = -1.0
+			if is_instance_valid(message_tween) and message_tween.is_running():
+				message_tween.kill()
+			message_tween = create_tween().set_ignore_time_scale(true)
+			message_tween.tween_property(message_label, "modulate:a", 0.0, 0.18)
+			message_tween.tween_callback(func() -> void:
+				if message_seconds < 0.0 and is_instance_valid(message_label):
+					message_label.text = ""
+			)
 	_update_target_hint()
 
 
@@ -512,6 +523,10 @@ func _create_materials() -> void:
 	reed_sway.set_shader_parameter("sway_strength", 0.085)
 	reed_sway.set_shader_parameter("sway_speed", 1.08)
 	reed_material = reed_sway
+	wildflower_material = ShaderMaterial.new()
+	wildflower_material.shader = load("res://shaders/foliage_sway.gdshader") as Shader
+	wildflower_material.set_shader_parameter("sway_strength", 0.075)
+	wildflower_material.set_shader_parameter("sway_speed", 0.96)
 	stone_ring_material = _material(Color(0.25, 0.29, 0.30), 0.95)
 	flame_material = _material(Color(1.0, 0.38, 0.07), 0.35)
 	flame_material.emission_enabled = true
@@ -791,7 +806,7 @@ func _scatter_wildflowers() -> void:
 	wildflower_instances.name = "WildflowerDrifts"
 	wildflower_instances.multimesh = multi
 	wildflower_instances.set_meta("placement_points", flower_points)
-	wildflower_instances.material_override = bloom_material
+	wildflower_instances.material_override = wildflower_material
 	world_root.add_child(wildflower_instances)
 
 
@@ -2111,8 +2126,10 @@ func _update_world_ambience(delta: float) -> void:
 	for i in range(tree_crowns.size()):
 		var crown: Node3D = tree_crowns[i]
 		if is_instance_valid(crown):
-			crown.rotation.z = sin(wind_clock * 0.62 + float(i) * 0.37) * 0.004
-			crown.rotation.x = cos(wind_clock * 0.51 + float(i) * 0.29) * 0.003
+			var phase: float = wind_clock * 0.62 + float(i) * 0.37
+			var breeze: float = 0.72 + sin(wind_clock * 0.19 + float(i) * 0.11) * 0.28
+			crown.rotation.z = sin(phase) * 0.012 * breeze
+			crown.rotation.x = cos(phase * 0.82 + float(i) * 0.29) * 0.009 * breeze
 	for i in range(campfire_lights.size()):
 		var light: OmniLight3D = campfire_lights[i]
 		var flame: MeshInstance3D = campfire_flames[i]
@@ -2120,8 +2137,15 @@ func _update_world_ambience(delta: float) -> void:
 			light.light_energy = 1.05 + sin(wind_clock * 8.5 + float(i)) * 0.18
 		if is_instance_valid(flame):
 			flame.scale.y = 1.12 + sin(wind_clock * 9.0 + float(i) * 1.4) * 0.12
+			flame.rotation.y = sin(wind_clock * 2.4 + float(i)) * 0.12
+	if is_instance_valid(player_visual_root):
+		var torso: MeshInstance3D = player_visual_root.get_node_or_null("Torso") as MeshInstance3D
+		if is_instance_valid(torso):
+			torso.scale.y = 1.0 + sin(wind_clock * 2.1) * 0.012
 	if is_instance_valid(torch_light) and torch_light.visible:
 		torch_light.light_energy = 1.75 + sin(wind_clock * 7.5) * 0.12
+	if is_instance_valid(ability_light) and ability_light.visible:
+		ability_light.light_energy = 1.65 + sin(wind_clock * 5.8) * 0.16
 
 func _create_player_visual() -> void:
 	# Distinctive horned humanoid: white body, black forehead horns and
@@ -3080,7 +3104,11 @@ func _toggle_inventory() -> void:
 		is_tools_open = false
 		tools_panel.visible = false
 	inventory_panel.visible = false
-	character_screen.visible = is_inventory_open
+	if is_inventory_open:
+		character_screen.visible = true
+		character_screen.call("animate_open")
+	else:
+		character_screen.call("animate_close")
 	is_paused = is_inventory_open or is_tools_open
 	if is_paused:
 		_clear_active_touches()
@@ -3094,7 +3122,7 @@ func _toggle_tools() -> void:
 		is_inventory_open = false
 		inventory_panel.visible = false
 	tools_panel.visible = is_tools_open
-	character_screen.visible = false
+	character_screen.call("animate_close")
 	is_paused = is_inventory_open or is_tools_open
 	if is_paused:
 		_clear_active_touches()
@@ -3240,12 +3268,26 @@ func _update_day_cycle() -> void:
 			phase = "DUSK"
 		elif world_time >= 0.62:
 			phase = "NIGHT"
-		day_label.text = "DAY %02d  •  %s" % [world_day, phase]
+		var phase_text: String = "DAY %02d  •  %s" % [world_day, phase]
+		if day_label.text != phase_text:
+			day_label.text = phase_text
+			if phase != last_day_phase:
+				last_day_phase = phase
+				day_label.modulate = Color(1.0, 0.83, 0.56, 0.72)
+				var phase_tween: Tween = create_tween().set_ignore_time_scale(true)
+				phase_tween.tween_property(day_label, "modulate", Color.WHITE, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _set_message(text_value: String, seconds: float = 2.5) -> void:
 	if is_instance_valid(message_label):
 		message_label.text = text_value
 		message_seconds = seconds
+		message_label.modulate.a = 0.0
+		message_label.position.y = 156.0
+		if is_instance_valid(message_tween) and message_tween.is_running():
+			message_tween.kill()
+		message_tween = create_tween().set_parallel(true).set_ignore_time_scale(true)
+		message_tween.tween_property(message_label, "modulate:a", 1.0, 0.18)
+		message_tween.tween_property(message_label, "position:y", 148.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _save_game() -> void:
 	if not is_instance_valid(player):
