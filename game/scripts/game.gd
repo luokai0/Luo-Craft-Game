@@ -3764,7 +3764,8 @@ func _save_game() -> void:
 		"workbenches": workbenches,
 		"regrowth_data": regrowth_data.duplicate(true),
 		"regrowth_timers": regrowth_timers.duplicate(true),
-		"field_quest": {"enemies_defeated": enemies_defeated_total, "resources_gathered": resources_gathered_total, "completed": field_quest_completed}
+		"field_quest": {"enemies_defeated": enemies_defeated_total, "resources_gathered": resources_gathered_total, "completed": field_quest_completed},
+		"character_attributes": character_attributes.duplicate(true)
 	}
 	var result: Error = SaveSystem.save_atomic(SAVE_PATH, payload)
 	if result == OK:
@@ -3799,6 +3800,10 @@ func _load_game() -> void:
 		enemies_defeated_total = maxi(0, int(saved_quest.get("enemies_defeated", 0)))
 		resources_gathered_total = maxi(0, int(saved_quest.get("resources_gathered", 0)))
 		field_quest_completed = bool(saved_quest.get("completed", false))
+	var saved_attributes: Variant = data.get("character_attributes", {})
+	if saved_attributes is Dictionary:
+		for attribute_id in character_attributes.keys():
+			character_attributes[attribute_id] = clampi(int(saved_attributes.get(attribute_id, character_attributes[attribute_id])), 1, 100)
 	var survival: Variant = data.get("survival", {})
 	if survival is Dictionary:
 		hunger = clampf(float(survival.get("hunger", hunger)), 0.0, 100.0)
