@@ -55,6 +55,11 @@ func _run() -> void:
 	var player_visual: Node3D = game.get("player_visual_root") as Node3D
 	if player_visual == null or player_visual.get_node_or_null("AnimeIrisLeft") == null or player_visual.get_node_or_null("AnimeHairCap") == null:
 		failures.append("player anime face and hair details are missing")
+	elif player_visual.get_node_or_null("AnimeHairPivot_0/AnimeHairLock_0") == null:
+		failures.append("player animated anime hair lock is missing")
+	var camera_pivot: Node3D = game.get("camera_pivot") as Node3D
+	if camera_pivot == null or not camera_pivot.top_level or not bool(game.get("camera_follow_initialized")):
+		failures.append("third-person camera is not using the detached smooth-follow rig")
 	elif player_visual.get_node_or_null("AnimeAdventurerCoat/AnimeInkOutline") == null:
 		failures.append("player anime ink outline is missing")
 	var flowers: MultiMeshInstance3D = game.get("wildflower_instances") as MultiMeshInstance3D

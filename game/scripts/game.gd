@@ -59,6 +59,14 @@ var camera: Camera3D
 var player_visual_root: Node3D
 var player_arm_pivots: Array[Node3D] = []
 var player_leg_pivots: Array[Node3D] = []
+var player_hair_pivots: Array[Node3D] = []
+var player_hair_base_rotations: Array[Vector3] = []
+var player_eye_parts: Array[MeshInstance3D] = []
+var player_eye_base_scales: Array[Vector3] = []
+var player_blink_countdown: float = 3.8
+var player_blink_phase: float = 0.0
+var camera_follow_initialized: bool = false
+var camera_bob_offset: float = 0.0
 var interaction_ray: RayCast3D
 var sun: DirectionalLight3D
 var world_environment_resource: Environment
@@ -218,6 +226,7 @@ func _process(delta: float) -> void:
 	_update_wildlife(delta)
 	_update_world_ambience(delta)
 	_update_player_animation(delta)
+	_update_camera_follow(delta)
 	_update_camera_feedback(delta)
 	if message_seconds > 0.0:
 		message_seconds -= delta
@@ -2242,28 +2251,39 @@ func _create_player_visual() -> void:
 		hair_lock.height = 0.27
 		hair_lock.radial_segments = 6
 		var lock_x: float = (float(lock_index) - 1.0) * 0.13
-		_add_player_part("AnimeHairLock_%d" % lock_index, hair_lock, hair_material, Vector3(lock_x, 2.76, -0.17), Vector3(-30.0, 0.0, float(lock_index - 1) * 16.0), Vector3.ONE)
+		var hair_pivot: Node3D = _add_player_limb("AnimeHairPivot_%d" % lock_index, "AnimeHairLock_%d" % lock_index, hair_lock, hair_material, Vector3(lock_x, 2.76, -0.17), Vector3.ZERO, Vector3.ONE)
+		hair_pivot.rotation_degrees = Vector3(-30.0, 0.0, float(lock_index - 1) * 16.0)
+		player_hair_pivots.append(hair_pivot)
+		player_hair_base_rotations.append(hair_pivot.rotation)
 	for side in [-1.0, 1.0]:
 		var eye_socket: SphereMesh = SphereMesh.new()
 		eye_socket.radius = 0.073
 		eye_socket.height = 0.125
 		eye_socket.radial_segments = 12
 		eye_socket.rings = 7
-		_add_player_part("EyeWhiteLeft" if side < 0.0 else "EyeWhiteRight", eye_socket, eye_white, Vector3(side * 0.085, 2.67, -0.219), Vector3.ZERO, Vector3(1.0, 1.10, 0.48))
+		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeWhiteLeft" if side < 0.0 else "EyeWhiteRight", eye_socket, eye_white, Vector3(side * 0.085, 2.67, -0.219), Vector3.ZERO, Vector3(1.0, 1.10, 0.48))
+		player_eye_parts.append(eye_part)
+		player_eye_base_scales.append(eye_part.scale)
 		var iris: SphereMesh = SphereMesh.new()
 		iris.radius = 0.045
 		iris.height = 0.075
 		iris.radial_segments = 12
 		iris.rings = 7
-		_add_player_part("AnimeIrisLeft" if side < 0.0 else "AnimeIrisRight", iris, iris_material, Vector3(side * 0.085, 2.67, -0.253), Vector3.ZERO, Vector3(1.0, 1.08, 0.42))
+		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimeIrisLeft" if side < 0.0 else "AnimeIrisRight", iris, iris_material, Vector3(side * 0.085, 2.67, -0.253), Vector3.ZERO, Vector3(1.0, 1.08, 0.42))
+		player_eye_parts.append(eye_part)
+		player_eye_base_scales.append(eye_part.scale)
 		var pupil: SphereMesh = SphereMesh.new()
 		pupil.radius = 0.022
 		pupil.height = 0.04
-		_add_player_part("AnimePupilLeft" if side < 0.0 else "AnimePupilRight", pupil, eye_black, Vector3(side * 0.085, 2.665, -0.273), Vector3.ZERO, Vector3(1.0, 1.0, 0.40))
+		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "AnimePupilLeft" if side < 0.0 else "AnimePupilRight", pupil, eye_black, Vector3(side * 0.085, 2.665, -0.273), Vector3.ZERO, Vector3(1.0, 1.0, 0.40))
+		player_eye_parts.append(eye_part)
+		player_eye_base_scales.append(eye_part.scale)
 		var eye_glint: SphereMesh = SphereMesh.new()
 		eye_glint.radius = 0.012
 		eye_glint.height = 0.018
-		_add_player_part("EyeGlintLeft" if side < 0.0 else "EyeGlintRight", eye_glint, eye_white, Vector3(side * 0.085 - 0.014, 2.689, -0.282), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
+		var eye_part: MeshInstance3D = _add_player_child_mesh(player_visual_root, "EyeGlintLeft" if side < 0.0 else "EyeGlintRight", eye_glint, eye_white, Vector3(side * 0.085 - 0.014, 2.689, -0.282), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
+		player_eye_parts.append(eye_part)
+		player_eye_base_scales.append(eye_part.scale)
 		var brow: BoxMesh = BoxMesh.new()
 		brow.size = Vector3(0.12, 0.026, 0.028)
 		_add_player_part("BrowLeft" if side < 0.0 else "BrowRight", brow, hair_material, Vector3(side * 0.085, 2.755, -0.225), Vector3(0.0, 0.0, side * -8.0), Vector3.ONE)
@@ -2446,14 +2466,18 @@ func _update_player_animation(delta: float) -> void:
 	var run_weight: float = clampf(horizontal_speed / 5.2, 0.0, 1.0) if moving else 0.0
 	player_visual_root.position.y = 0.035 + (absf(gait) * 0.075 if moving else sin(wind_clock * 1.45) * 0.014)
 	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.018, -0.085, 0.085)
+	for i in range(player_hair_pivots.size()):
+		var base_rotation: Vector3 = player_hair_base_rotations[i]
+		var hair_motion: float = sin(wind_clock * 2.4 + float(i) * 0.9) * (0.045 if moving else 0.022)
+		player_hair_pivots[i].rotation = base_rotation + Vector3(hair_motion * 0.35, 0.0, hair_motion)
+	_update_player_blink(delta)
 	player_visual_root.rotation.x = -0.075 * run_weight if moving else 0.0
 	if airborne:
 		player_visual_root.rotation.x = -0.10 if player.velocity.y > 0.0 else 0.12
 		player_visual_root.position.y = 0.06
 	if is_instance_valid(camera):
 		camera.fov = lerpf(camera.fov, 70.0 if is_sprinting and moving else 66.0, delta * 3.8)
-	if is_instance_valid(camera_pivot):
-		camera_pivot.position.y = 2.02 + (sin(wind_clock * gait_rate * 2.0) * 0.035 if moving else 0.0)
+	camera_bob_offset = sin(wind_clock * gait_rate * 2.0) * 0.035 if moving else sin(wind_clock * 1.45) * 0.008
 	for i in range(player_arm_pivots.size()):
 		var phase: float = gait if i == 0 else -gait
 		player_arm_pivots[i].rotation.x = phase * (0.68 if moving else 0.055)
@@ -2464,6 +2488,24 @@ func _update_player_animation(delta: float) -> void:
 		player_leg_pivots[i].rotation.x = -phase * (0.52 if moving else 0.025)
 		if airborne:
 			player_leg_pivots[i].rotation.x = 0.24 if i == 0 else -0.18
+
+
+func _update_player_blink(delta: float) -> void:
+	if player_eye_parts.is_empty():
+		return
+	if player_blink_phase <= 0.0:
+		player_blink_countdown -= delta
+		if player_blink_countdown <= 0.0:
+			player_blink_phase = 0.15
+			player_blink_countdown = rng.randf_range(3.2, 5.6)
+	else:
+		player_blink_phase = maxf(0.0, player_blink_phase - delta)
+	var blink_progress: float = 1.0 - player_blink_phase / 0.15 if player_blink_phase > 0.0 else 1.0
+	var blink_amount: float = 0.10 if player_blink_phase > 0.075 else lerpf(0.10, 1.0, clampf(blink_progress, 0.0, 1.0))
+	for i in range(player_eye_parts.size()):
+		var eye_scale: Vector3 = player_eye_base_scales[i]
+		eye_scale.y *= blink_amount
+		player_eye_parts[i].scale = eye_scale
 
 
 func _create_anime_atmosphere() -> void:
@@ -2556,6 +2598,7 @@ func _create_player() -> void:
 	camera_pivot = Node3D.new()
 	camera_pivot.name = "CameraPivot"
 	camera_pivot.position = Vector3(0.0, 2.02, 0.0)
+	camera_pivot.top_level = true
 	player.add_child(camera_pivot)
 	camera_arm = Node3D.new()
 	camera_arm.name = "CameraArm"
@@ -2585,6 +2628,20 @@ func _create_player() -> void:
 	interaction_ray.enabled = true
 	camera.add_child(interaction_ray)
 	world_root.add_child(player)
+	camera_pivot.global_position = player.global_position + Vector3(0.0, 2.02, 0.0)
+	camera_follow_initialized = true
+
+
+func _update_camera_follow(delta: float) -> void:
+	if not is_instance_valid(player) or not is_instance_valid(camera_pivot):
+		return
+	var target_position: Vector3 = player.get_global_transform_interpolated().origin + Vector3(0.0, 2.02 + camera_bob_offset, 0.0)
+	if not camera_follow_initialized:
+		camera_pivot.global_position = target_position
+		camera_follow_initialized = true
+		return
+	var follow_weight: float = 1.0 - exp(-14.0 * maxf(delta, 0.0))
+	camera_pivot.global_position = camera_pivot.global_position.lerp(target_position, follow_weight)
 
 
 func _create_hud() -> void:
