@@ -62,7 +62,7 @@ var player_leg_pivots: Array[Node3D] = []
 var interaction_ray: RayCast3D
 var sun: DirectionalLight3D
 var world_environment_resource: Environment
-var sky_material: ProceduralSkyMaterial
+var sky_material: ShaderMaterial
 var grass_detail_instances: MultiMeshInstance3D
 var wildflower_instances: MultiMeshInstance3D
 var understory_instances: MultiMeshInstance3D
@@ -101,6 +101,9 @@ var regrowth_timers: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
 var tree_crowns: Array[Node3D] = []
 var wildflower_material: ShaderMaterial
+var anime_mote_instances: MultiMeshInstance3D
+var anime_mote_positions: Array[Vector3] = []
+var anime_mote_phases: Array[float] = []
 var message_tween: Tween
 var last_day_phase: String = ""
 var campfire_lights: Array[OmniLight3D] = []
@@ -188,6 +191,7 @@ func _ready() -> void:
 	_scatter_river_reeds()
 	_create_whispering_stone_circle(Vector2(-43.0, 34.0))
 	_scatter_wildlife()
+	_create_anime_atmosphere()
 	_create_player()
 	_create_hud()
 	_load_game()
@@ -537,7 +541,30 @@ func _material(color: Color, roughness: float) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.roughness = roughness
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	mat.rim_enabled = true
+	mat.rim = 0.18
+	mat.rim_tint = 0.68
 	return mat
+
+func _apply_anime_material_style(root_node: Node) -> void:
+	if root_node is MeshInstance3D:
+		var mesh_instance: MeshInstance3D = root_node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var source_material: Material = mesh_instance.get_active_material(surface_index)
+				if source_material is StandardMaterial3D:
+					var stylized: StandardMaterial3D = (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+					stylized.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+					stylized.specular_mode = BaseMaterial3D.SPECULAR_TOON
+					stylized.rim_enabled = true
+					stylized.rim = 0.16
+					stylized.rim_tint = 0.72
+					stylized.roughness = maxf(stylized.roughness, 0.72)
+					mesh_instance.set_surface_override_material(surface_index, stylized)
+	for child in root_node.get_children():
+		_apply_anime_material_style(child)
 
 func _create_world_environment() -> void:
 	world_root = Node3D.new()
@@ -546,26 +573,29 @@ func _create_world_environment() -> void:
 	world_environment_resource = Environment.new()
 	world_environment_resource.background_mode = Environment.BG_SKY
 	var sky: Sky = Sky.new()
-	sky_material = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.055, 0.14, 0.23)
-	sky_material.sky_horizon_color = Color(0.72, 0.73, 0.64)
-	sky_material.ground_bottom_color = Color(0.08, 0.11, 0.10)
-	sky_material.ground_horizon_color = Color(0.38, 0.45, 0.39)
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = load("res://shaders/anime_sky.gdshader") as Shader
+	sky_material.set_shader_parameter("top_color", Color(0.14, 0.43, 0.78))
+	sky_material.set_shader_parameter("horizon_color", Color(0.76, 0.88, 0.97))
+	sky_material.set_shader_parameter("cloud_color", Color(0.98, 0.97, 0.91))
+	sky_material.set_shader_parameter("cloud_strength", 0.72)
+	sky_material.set_shader_parameter("stars_strength", 0.0)
 	sky.sky_material = sky_material
 	world_environment_resource.sky = sky
 	world_environment_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	world_environment_resource.ambient_light_energy = 0.82
+	world_environment_resource.ambient_light_energy = 0.94
 	world_environment_resource.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world_environment_resource.fog_enabled = true
-	world_environment_resource.fog_light_color = Color(0.52, 0.65, 0.62)
-	world_environment_resource.fog_density = 0.00125
+	world_environment_resource.fog_light_color = Color(0.58, 0.75, 0.86)
+	world_environment_resource.fog_density = 0.00092
 	var world_environment: WorldEnvironment = WorldEnvironment.new()
 	world_environment.environment = world_environment_resource
 	add_child(world_environment)
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.28
+	sun.light_color = Color(1.0, 0.93, 0.82)
 	# Use one directional shadow caster on Vulkan Mobile for grounded silhouettes.
 	# Keep shadows disabled on the GLES3 Compatibility fallback: older Android
 	# drivers can exceed fragment-uniform limits with directional shadow variants.
@@ -1534,6 +1564,7 @@ func _scatter_forest_shrubs() -> void:
 				var shrub: Node3D
 				if bush_model_scene != null:
 					shrub = bush_model_scene.instantiate() as Node3D
+					_apply_anime_material_style(shrub)
 				else:
 					shrub = Node3D.new()
 					var fallback_canopy: MeshInstance3D = MeshInstance3D.new()
@@ -1791,6 +1822,7 @@ func _create_tree(x: float, z: float, world_id: String, cluster_index: int = -1)
 		var tree_model: Node3D = model_scene.instantiate() as Node3D
 		tree_model.name = "QuaterniusTreeModel"
 		tree_model.scale = Vector3.ONE * tree_rng.randf_range(1.24, 1.48)
+		_apply_anime_material_style(tree_model)
 		body.add_child(tree_model)
 		tree_crowns.append(tree_model)
 	else:
@@ -1879,6 +1911,7 @@ func _create_rock(x: float, z: float, world_id: String) -> void:
 			var scale_value: float = 1.20 if rock_index == 0 else rock_rng.randf_range(0.72, 0.92)
 			visual.scale = Vector3.ONE * scale_value
 			visual.rotation_degrees = Vector3(rock_rng.randf_range(-12.0, 12.0), rock_rng.randf_range(0.0, 360.0), rock_rng.randf_range(-9.0, 9.0))
+			_apply_anime_material_style(visual)
 			body.add_child(visual)
 	else:
 		for rock_index in range(3):
@@ -2123,6 +2156,7 @@ func _update_wildlife(delta: float) -> void:
 
 func _update_world_ambience(delta: float) -> void:
 	wind_clock += delta
+	_update_anime_atmosphere()
 	for i in range(tree_crowns.size()):
 		var crown: Node3D = tree_crowns[i]
 		if is_instance_valid(crown):
@@ -2148,8 +2182,8 @@ func _update_world_ambience(delta: float) -> void:
 		ability_light.light_energy = 1.65 + sin(wind_clock * 5.8) * 0.16
 
 func _create_player_visual() -> void:
-	# Distinctive horned humanoid: white body, black forehead horns and
-	# powerful brown digitigrade kangaroo legs with a low-cost fur instancer.
+	# Preserve Luo's horned, digitigrade hero silhouette while giving it a readable
+	# anime-adventure face, layered hair and a bright traveler's outfit.
 	player_visual_root = Node3D.new()
 	player_visual_root.name = "HornedKangarooMan"
 	player_visual_root.set_meta("avatar_design", "white_body_black_forehead_horns_brown_hairy_kangaroo_legs")
@@ -2157,7 +2191,15 @@ func _create_player_visual() -> void:
 
 	var body_white: StandardMaterial3D = _material(Color(0.94, 0.95, 0.97), 0.78)
 	var horn_black: StandardMaterial3D = _material(Color(0.018, 0.019, 0.022), 0.34)
-	var eye_black: StandardMaterial3D = _material(Color(0.025, 0.022, 0.02), 0.3)
+	var eye_black: StandardMaterial3D = _material(Color(0.018, 0.025, 0.055), 0.24)
+	var eye_white: StandardMaterial3D = _material(Color(0.98, 0.99, 1.0), 0.22)
+	var iris_material: StandardMaterial3D = _material(Color(0.12, 0.72, 0.88), 0.22)
+	iris_material.emission_enabled = true
+	iris_material.emission = Color(0.025, 0.22, 0.34)
+	iris_material.emission_energy_multiplier = 0.35
+	var hair_material: StandardMaterial3D = _material(Color(0.045, 0.075, 0.15), 0.72)
+	var coat_material: StandardMaterial3D = _material(Color(0.10, 0.22, 0.42), 0.76)
+	var gold_trim_material: StandardMaterial3D = _material(Color(0.94, 0.67, 0.25), 0.42)
 	var leg_brown: StandardMaterial3D = _material(Color(0.30, 0.16, 0.075), 0.96)
 	var fur_material: StandardMaterial3D = _material(Color.WHITE, 0.98)
 	fur_material.vertex_color_use_as_albedo = true
@@ -2186,14 +2228,44 @@ func _create_player_visual() -> void:
 	head.radial_segments = 14
 	head.rings = 8
 	_add_player_part("Head", head, body_white, Vector3(0.0, 2.66, 0.0), Vector3.ZERO, Vector3(0.98, 1.04, 0.92))
+	var hair_cap: SphereMesh = SphereMesh.new()
+	hair_cap.radius = 0.255
+	hair_cap.height = 0.30
+	hair_cap.radial_segments = 12
+	hair_cap.rings = 7
+	_add_player_part("AnimeHairCap", hair_cap, hair_material, Vector3(0.0, 2.82, 0.025), Vector3.ZERO, Vector3(1.10, 0.66, 1.02))
+	for lock_index in range(3):
+		var hair_lock: CylinderMesh = CylinderMesh.new()
+		hair_lock.bottom_radius = 0.075
+		hair_lock.top_radius = 0.004
+		hair_lock.height = 0.27
+		hair_lock.radial_segments = 6
+		var lock_x: float = (float(lock_index) - 1.0) * 0.13
+		_add_player_part("AnimeHairLock_%d" % lock_index, hair_lock, hair_material, Vector3(lock_x, 2.76, -0.17), Vector3(-30.0, 0.0, float(lock_index - 1) * 16.0), Vector3.ONE)
 	for side in [-1.0, 1.0]:
-		var eye_mesh: SphereMesh = SphereMesh.new()
-		eye_mesh.radius = 0.027
-		eye_mesh.height = 0.042
-		_add_player_part("EyeLeft" if side < 0.0 else "EyeRight", eye_mesh, eye_black, Vector3(side * 0.085, 2.67, -0.222), Vector3.ZERO, Vector3(1.0, 1.0, 0.48))
+		var eye_socket: SphereMesh = SphereMesh.new()
+		eye_socket.radius = 0.073
+		eye_socket.height = 0.125
+		eye_socket.radial_segments = 12
+		eye_socket.rings = 7
+		_add_player_part("EyeWhiteLeft" if side < 0.0 else "EyeWhiteRight", eye_socket, eye_white, Vector3(side * 0.085, 2.67, -0.219), Vector3.ZERO, Vector3(1.0, 1.10, 0.48))
+		var iris: SphereMesh = SphereMesh.new()
+		iris.radius = 0.045
+		iris.height = 0.075
+		iris.radial_segments = 12
+		iris.rings = 7
+		_add_player_part("AnimeIrisLeft" if side < 0.0 else "AnimeIrisRight", iris, iris_material, Vector3(side * 0.085, 2.67, -0.253), Vector3.ZERO, Vector3(1.0, 1.08, 0.42))
+		var pupil: SphereMesh = SphereMesh.new()
+		pupil.radius = 0.022
+		pupil.height = 0.04
+		_add_player_part("AnimePupilLeft" if side < 0.0 else "AnimePupilRight", pupil, eye_black, Vector3(side * 0.085, 2.665, -0.273), Vector3.ZERO, Vector3(1.0, 1.0, 0.40))
+		var eye_glint: SphereMesh = SphereMesh.new()
+		eye_glint.radius = 0.012
+		eye_glint.height = 0.018
+		_add_player_part("EyeGlintLeft" if side < 0.0 else "EyeGlintRight", eye_glint, eye_white, Vector3(side * 0.085 - 0.014, 2.689, -0.282), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
 		var brow: BoxMesh = BoxMesh.new()
-		brow.size = Vector3(0.09, 0.025, 0.025)
-		_add_player_part("BrowLeft" if side < 0.0 else "BrowRight", brow, horn_black, Vector3(side * 0.085, 2.72, -0.225), Vector3(0.0, 0.0, side * -8.0), Vector3.ONE)
+		brow.size = Vector3(0.12, 0.026, 0.028)
+		_add_player_part("BrowLeft" if side < 0.0 else "BrowRight", brow, hair_material, Vector3(side * 0.085, 2.755, -0.225), Vector3(0.0, 0.0, side * -8.0), Vector3.ONE)
 		var horn_base: SphereMesh = SphereMesh.new()
 		horn_base.radius = 0.105
 		horn_base.height = 0.14
@@ -2204,6 +2276,21 @@ func _create_player_visual() -> void:
 		horn.height = 0.48
 		horn.radial_segments = 8
 		_add_player_part("HornLeft" if side < 0.0 else "HornRight", horn, horn_black, Vector3(side * 0.155, 2.94, -0.19), Vector3(-16.0, 0.0, side * 23.0), Vector3.ONE)
+
+	var adventurer_coat: CapsuleMesh = CapsuleMesh.new()
+	adventurer_coat.radius = 0.375
+	adventurer_coat.height = 0.96
+	adventurer_coat.radial_segments = 12
+	_add_player_part("AnimeAdventurerCoat", adventurer_coat, coat_material, Vector3(0.0, 1.98, 0.005), Vector3.ZERO, Vector3(1.10, 0.98, 0.98))
+	var collar: TorusMesh = TorusMesh.new()
+	collar.inner_radius = 0.105
+	collar.outer_radius = 0.16
+	collar.rings = 8
+	collar.ring_segments = 12
+	_add_player_part("GoldCollar", collar, gold_trim_material, Vector3(0.0, 2.48, -0.005), Vector3.ZERO, Vector3(1.0, 0.55, 1.0))
+	var belt: BoxMesh = BoxMesh.new()
+	belt.size = Vector3(0.62, 0.105, 0.42)
+	_add_player_part("TravelBelt", belt, gold_trim_material, Vector3(0.0, 1.63, 0.0), Vector3.ZERO, Vector3.ONE)
 
 	for side in [-1.0, 1.0]:
 		var arm: CapsuleMesh = CapsuleMesh.new()
@@ -2326,17 +2413,88 @@ func _update_player_animation(delta: float) -> void:
 		return
 	var horizontal_speed: float = Vector2(player.velocity.x, player.velocity.z).length()
 	var moving: bool = horizontal_speed > 0.35 and player.is_on_floor()
-	var gait_rate: float = 9.0 if is_sprinting else 6.8
-	var gait: float = sin(wind_clock * gait_rate) if moving else sin(wind_clock * 1.7) * 0.025
-	player_visual_root.position.y = 0.035 + (absf(gait) * 0.045 if moving else sin(wind_clock * 1.7) * 0.01)
-	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.014, -0.06, 0.06)
+	var gait_rate: float = 11.2 if is_sprinting else 8.2
+	var gait: float = sin(wind_clock * gait_rate) if moving else sin(wind_clock * 1.45) * 0.025
+	var airborne: bool = not player.is_on_floor()
+	var run_weight: float = clampf(horizontal_speed / 5.2, 0.0, 1.0) if moving else 0.0
+	player_visual_root.position.y = 0.035 + (absf(gait) * 0.075 if moving else sin(wind_clock * 1.45) * 0.014)
+	player_visual_root.rotation.z = clampf(-player.velocity.x * 0.018, -0.085, 0.085)
+	player_visual_root.rotation.x = -0.075 * run_weight if moving else 0.0
+	if airborne:
+		player_visual_root.rotation.x = -0.10 if player.velocity.y > 0.0 else 0.12
+		player_visual_root.position.y = 0.06
+	if is_instance_valid(camera):
+		camera.fov = lerpf(camera.fov, 70.0 if is_sprinting and moving else 66.0, delta * 3.8)
+	if is_instance_valid(camera_pivot):
+		camera_pivot.position.y = 2.02 + (sin(wind_clock * gait_rate * 2.0) * 0.035 if moving else 0.0)
 	for i in range(player_arm_pivots.size()):
 		var phase: float = gait if i == 0 else -gait
-		player_arm_pivots[i].rotation.x = phase * (0.38 if moving else 0.035)
+		player_arm_pivots[i].rotation.x = phase * (0.68 if moving else 0.055)
+		if airborne:
+			player_arm_pivots[i].rotation.x = -0.48 if i == 0 else -0.58
 	for i in range(player_leg_pivots.size()):
 		var phase: float = gait if i == 0 else -gait
-		player_leg_pivots[i].rotation.x = -phase * (0.34 if moving else 0.018)
+		player_leg_pivots[i].rotation.x = -phase * (0.52 if moving else 0.025)
+		if airborne:
+			player_leg_pivots[i].rotation.x = 0.24 if i == 0 else -0.18
 
+
+func _create_anime_atmosphere() -> void:
+	var mote_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	mote_rng.seed = WORLD_SEED + 9067
+	var mote_mesh: SphereMesh = SphereMesh.new()
+	mote_mesh.radius = 0.045
+	mote_mesh.height = 0.12
+	mote_mesh.radial_segments = 6
+	mote_mesh.rings = 4
+	var mote_multi: MultiMesh = MultiMesh.new()
+	mote_multi.transform_format = MultiMesh.TRANSFORM_3D
+	mote_multi.use_colors = true
+	mote_multi.mesh = mote_mesh
+	mote_multi.instance_count = 32
+	var palette: Array[Color] = [
+		Color(1.0, 0.78, 0.76, 0.92),
+		Color(1.0, 0.91, 0.68, 0.92),
+		Color(0.72, 0.88, 1.0, 0.88)
+	]
+	for i in range(mote_multi.instance_count):
+		var angle: float = mote_rng.randf_range(0.0, TAU)
+		var radius: float = mote_rng.randf_range(5.0, 36.0)
+		var point: Vector3 = Vector3(cos(angle) * radius, mote_rng.randf_range(0.8, 4.8), sin(angle) * radius)
+		anime_mote_positions.append(point)
+		anime_mote_phases.append(mote_rng.randf_range(0.0, TAU))
+		var transform: Transform3D = Transform3D(Basis(Vector3.UP, angle), point)
+		transform.basis = transform.basis.scaled(Vector3(0.9, mote_rng.randf_range(0.8, 1.4), 0.32))
+		mote_multi.set_instance_transform(i, transform)
+		mote_multi.set_instance_color(i, palette[mote_rng.randi_range(0, palette.size() - 1)])
+	var mote_material: StandardMaterial3D = StandardMaterial3D.new()
+	mote_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_material.vertex_color_use_as_albedo = true
+	mote_material.albedo_color = Color.WHITE
+	mote_material.emission_enabled = true
+	mote_material.emission = Color(0.34, 0.24, 0.16)
+	mote_material.emission_energy_multiplier = 0.35
+	anime_mote_instances = MultiMeshInstance3D.new()
+	anime_mote_instances.name = "AnimeAtmosphereMotes"
+	anime_mote_instances.multimesh = mote_multi
+	anime_mote_instances.material_override = mote_material
+	world_root.add_child(anime_mote_instances)
+
+func _update_anime_atmosphere() -> void:
+	if not is_instance_valid(anime_mote_instances) or anime_mote_instances.multimesh == null:
+		return
+	var multi: MultiMesh = anime_mote_instances.multimesh
+	for i in range(anime_mote_positions.size()):
+		var base: Vector3 = anime_mote_positions[i]
+		var phase: float = anime_mote_phases[i]
+		var drift: Vector3 = Vector3(
+			sin(wind_clock * 0.34 + phase) * 1.1,
+			sin(wind_clock * 0.72 + phase * 1.7) * 0.48,
+			cos(wind_clock * 0.27 + phase) * 0.8
+		)
+		var transform: Transform3D = Transform3D(Basis(Vector3.UP, phase + wind_clock * 0.32), base + drift)
+		transform.basis = transform.basis.scaled(Vector3(0.9, 1.0 + sin(wind_clock + phase) * 0.22, 0.30))
+		multi.set_instance_transform(i, transform)
 
 func _create_player() -> void:
 	player = CharacterBody3D.new()
@@ -3253,13 +3411,24 @@ func _update_day_cycle() -> void:
 	var daylight: float = clampf(sin(angle - PI * 0.5) * 0.5 + 0.58, 0.10, 1.18)
 	sun.light_energy = daylight
 	var day_blend: float = clampf((daylight - 0.10) / 1.08, 0.0, 1.0)
+	var sunset_amount: float = clampf(1.0 - absf(world_time - 0.55) / 0.13, 0.0, 1.0)
+	var dawn_amount: float = clampf(1.0 - absf(world_time - 0.035) / 0.085, 0.0, 1.0)
 	if is_instance_valid(sky_material):
-		sky_material.sky_top_color = Color(0.025, 0.055, 0.13).lerp(Color(0.12, 0.29, 0.43), day_blend)
-		sky_material.sky_horizon_color = Color(0.10, 0.14, 0.22).lerp(Color(0.72, 0.79, 0.74), day_blend)
+		var top_tone: Color = Color(0.035, 0.055, 0.17).lerp(Color(0.13, 0.43, 0.78), day_blend)
+		var horizon_tone: Color = Color(0.12, 0.10, 0.25).lerp(Color(0.76, 0.89, 0.98), day_blend)
+		var warm_horizon: Color = Color(1.0, 0.43, 0.34)
+		horizon_tone = horizon_tone.lerp(warm_horizon, maxf(sunset_amount, dawn_amount) * 0.78)
+		top_tone = top_tone.lerp(Color(0.34, 0.18, 0.38), maxf(sunset_amount, dawn_amount) * 0.20)
+		sky_material.set_shader_parameter("top_color", top_tone)
+		sky_material.set_shader_parameter("horizon_color", horizon_tone)
+		sky_material.set_shader_parameter("cloud_color", Color(0.96, 0.98, 1.0).lerp(Color(1.0, 0.63, 0.48), maxf(sunset_amount, dawn_amount) * 0.72))
+		sky_material.set_shader_parameter("cloud_strength", 0.72 + day_blend * 0.12)
+		sky_material.set_shader_parameter("stars_strength", 1.0 - day_blend)
+		sky_material.set_shader_parameter("sun_direction", Vector3(cos(angle), maxf(sin(angle), 0.04), sin(angle * 0.63)).normalized())
 	if is_instance_valid(world_environment_resource):
-		world_environment_resource.ambient_light_energy = 0.22 + day_blend * 0.56
-		world_environment_resource.fog_light_color = Color(0.10, 0.15, 0.24).lerp(Color(0.54, 0.66, 0.62), day_blend)
-	sun.light_color = Color(0.55, 0.62, 0.82).lerp(Color(1.0, 0.92, 0.76), day_blend)
+		world_environment_resource.ambient_light_energy = 0.34 + day_blend * 0.62
+		world_environment_resource.fog_light_color = Color(0.20, 0.18, 0.38).lerp(Color(0.62, 0.79, 0.91), day_blend).lerp(Color(0.96, 0.48, 0.36), maxf(sunset_amount, dawn_amount) * 0.48)
+	sun.light_color = Color(0.48, 0.53, 0.82).lerp(Color(1.0, 0.93, 0.79), day_blend).lerp(Color(1.0, 0.48, 0.29), maxf(sunset_amount, dawn_amount) * 0.55)
 	if is_instance_valid(day_label):
 		var phase: String = "DAWN"
 		if world_time > 0.25 and world_time < 0.48:
@@ -3547,45 +3716,3 @@ func _craft_gear(item_id: String) -> void:
 	for resource_id in costs:
 		if int(inventory.get(str(resource_id), 0)) < int(costs[resource_id]):
 			_set_message("Missing materials for this gear.", 2.0)
-			return
-	for resource_id in costs:
-		_consume_item(str(resource_id), int(costs[resource_id]))
-	_add_item(item_id, 1)
-	_set_message("CRAFTED  •  %s is ready to equip." % item_id.replace("_", " ").to_upper(), 2.5)
-	_update_inventory_text()
-	_save_game()
-
-func _recalculate_character_stats() -> void:
-	character_attributes = {"strength":10,"dexterity":10,"intelligence":10,"vitality":10}
-	for slot_value in equipment.keys():
-		var gear: Dictionary = GEAR_DATA.get(str(equipment[slot_value]), {})
-		var modifiers: Dictionary = gear.get("stats", {})
-		for stat_id in modifiers:
-			character_attributes[stat_id] = int(character_attributes.get(stat_id,10)) + int(modifiers[stat_id])
-	max_health = 100.0 + float(character_attributes.get("vitality",10)-10) * 3.0
-	max_stamina = 100.0 + float(character_attributes.get("dexterity",10)-10) * 2.0
-	max_mana = 60.0 + float(character_attributes.get("intelligence",10)) * 5.0
-	move_speed = 5.2 + float(character_attributes.get("dexterity",10)-10) * 0.025
-	health = clampf(health,0.0,max_health)
-	stamina = clampf(stamina,0.0,max_stamina)
-	mana = clampf(mana,0.0,max_mana)
-
-func _update_ability_timers(delta: float) -> void:
-	for id in ability_cooldowns:
-		ability_cooldowns[id] = maxf(0.0,float(ability_cooldowns[id])-delta)
-	for id in ability_buffs:
-		ability_buffs[id] = maxf(0.0,float(ability_buffs[id])-delta)
-	if float(ability_buffs.get("emberlight",0.0)) <= 0.0 and is_instance_valid(ability_light):
-		ability_light.visible = false
-	if is_instance_valid(character_screen) and is_inventory_open:
-		character_screen.call("refresh", _character_snapshot())
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if is_instance_valid(player):
-			_save_game()
-	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if is_inventory_open:
-			_toggle_inventory()
-		elif is_instance_valid(player):
-			_save_game()

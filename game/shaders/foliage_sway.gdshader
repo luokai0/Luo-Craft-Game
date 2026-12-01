@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_toon, specular_toon;
 
 uniform float sway_strength : hint_range(0.0, 0.25) = 0.055;
 uniform float sway_speed : hint_range(0.1, 2.0) = 0.82;

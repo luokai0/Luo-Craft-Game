@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode diffuse_toon, specular_toon;
 
 uniform float macro_scale : hint_range(0.05, 1.0) = 0.24;
 uniform float micro_scale : hint_range(0.5, 8.0) = 2.4;
