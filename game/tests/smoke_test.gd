@@ -142,6 +142,15 @@ func _run() -> void:
 				tower_system.call("handle_interaction", sigil)
 			if int(tower_system.call("get_highest_unlocked")) != 2 or not tower_system.call("get_cleared_floors").has(1):
 				failures.append("claiming the first tower sigil did not unlock floor 2")
+			if not tower_system.has_method("cycle_floor_selection") or not tower_system.has_method("get_selected_floor"):
+				failures.append("tower is missing its replayable floor selection controls")
+			else:
+				tower_system.call("cycle_floor_selection", -1)
+				if int(tower_system.call("get_selected_floor")) != 1:
+					failures.append("tower floor selector could not select a previously cleared floor")
+				tower_system.call("cycle_floor_selection", 1)
+				if int(tower_system.call("get_selected_floor")) != 2:
+					failures.append("tower floor selector could not return to the newest unlocked floor")
 			tower_system.call("return_to_valley")
 			if bool(tower_system.call("is_inside_tower")):
 				failures.append("tower return portal did not exit the stage world")
