@@ -3716,3 +3716,45 @@ func _craft_gear(item_id: String) -> void:
 	for resource_id in costs:
 		if int(inventory.get(str(resource_id), 0)) < int(costs[resource_id]):
 			_set_message("Missing materials for this gear.", 2.0)
+			return
+	for resource_id in costs:
+		_consume_item(str(resource_id), int(costs[resource_id]))
+	_add_item(item_id, 1)
+	_set_message("CRAFTED  •  %s is ready to equip." % item_id.replace("_", " ").to_upper(), 2.5)
+	_update_inventory_text()
+	_save_game()
+
+func _recalculate_character_stats() -> void:
+	character_attributes = {"strength":10,"dexterity":10,"intelligence":10,"vitality":10}
+	for slot_value in equipment.keys():
+		var gear: Dictionary = GEAR_DATA.get(str(equipment[slot_value]), {})
+		var modifiers: Dictionary = gear.get("stats", {})
+		for stat_id in modifiers:
+			character_attributes[stat_id] = int(character_attributes.get(stat_id,10)) + int(modifiers[stat_id])
+	max_health = 100.0 + float(character_attributes.get("vitality",10)-10) * 3.0
+	max_stamina = 100.0 + float(character_attributes.get("dexterity",10)-10) * 2.0
+	max_mana = 60.0 + float(character_attributes.get("intelligence",10)) * 5.0
+	move_speed = 5.2 + float(character_attributes.get("dexterity",10)-10) * 0.025
+	health = clampf(health,0.0,max_health)
+	stamina = clampf(stamina,0.0,max_stamina)
+	mana = clampf(mana,0.0,max_mana)
+
+func _update_ability_timers(delta: float) -> void:
+	for id in ability_cooldowns:
+		ability_cooldowns[id] = maxf(0.0,float(ability_cooldowns[id])-delta)
+	for id in ability_buffs:
+		ability_buffs[id] = maxf(0.0,float(ability_buffs[id])-delta)
+	if float(ability_buffs.get("emberlight",0.0)) <= 0.0 and is_instance_valid(ability_light):
+		ability_light.visible = false
+	if is_instance_valid(character_screen) and is_inventory_open:
+		character_screen.call("refresh", _character_snapshot())
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_instance_valid(player):
+			_save_game()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_inventory_open:
+			_toggle_inventory()
+		elif is_instance_valid(player):
+			_save_game()
