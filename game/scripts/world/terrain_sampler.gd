@@ -113,6 +113,9 @@ func height_at(x: float, z: float) -> float:
 	var stone_circle_anchor: Vector2 = Vector2(-43.0, 34.0)
 	var stone_circle_blend: float = 1.0 - smooth_range(5.5, 11.0, Vector2(x, z).distance_to(stone_circle_anchor))
 	coherent_base = lerpf(coherent_base, _base_height_at(stone_circle_anchor.x, stone_circle_anchor.y), stone_circle_blend)
+	var tower_anchor: Vector2 = Vector2(-18.0, -18.0)
+	var tower_blend: float = 1.0 - smooth_range(4.5, 11.5, Vector2(x, z).distance_to(tower_anchor))
+	coherent_base = lerpf(coherent_base, _base_height_at(tower_anchor.x, tower_anchor.y), tower_blend)
 	var channel: float = -0.92 * (1.0 - smooth_range(2.2, 4.8, river_distance))
 	var waterfall_zone: float = 1.0 - smooth_range(4.0, 12.0, river_distance)
 	var waterfall_drop: float = -1.9 * smooth_range(39.0, 44.0, z) * waterfall_zone

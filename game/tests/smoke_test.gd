@@ -954,7 +954,7 @@ func _run() -> void:
 		failures.append("version 9 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
-	if int(save_data.get("world_generation_version", 0)) != 7:
+	if int(save_data.get("world_generation_version", 0)) != 8:
 		failures.append("world generation version was not written")
 	if not save_data.has("equipment") or not save_data.has("mana"):
 		failures.append("RPG equipment and mana were not persisted")

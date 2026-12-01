@@ -1,7 +1,7 @@
 extends Node3D
 
 const WORLD_SEED: int = 734921
-const WORLD_GENERATION_VERSION: int = 7
+const WORLD_GENERATION_VERSION: int = 8
 const SAVE_PATH: String = "user://luo_craft_save.json"
 const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
