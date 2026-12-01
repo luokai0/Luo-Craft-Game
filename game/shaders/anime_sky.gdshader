@@ -6,6 +6,7 @@ uniform vec3 cloud_color : source_color = vec3(0.98, 0.98, 1.0);
 uniform vec3 sun_direction = vec3(0.0, 0.8, 0.6);
 uniform float cloud_strength : hint_range(0.0, 1.5) = 0.8;
 uniform float stars_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float sun_strength : hint_range(0.0, 1.0) = 1.0;
 
 float hash21(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -48,12 +49,13 @@ void sky() {
     float sun_alignment = max(dot(direction, sun_dir), 0.0);
     float sun_disc = smoothstep(0.99945, 0.99982, sun_alignment);
     float sun_glow = pow(sun_alignment, 34.0) * 0.22;
-    sky_tone += vec3(1.0, 0.76, 0.48) * (sun_disc * 0.9 + sun_glow);
+    sky_tone += vec3(1.0, 0.76, 0.48) * (sun_disc * 0.9 + sun_glow) * sun_strength;
 
-    vec2 star_cell = floor(direction.xz * 310.0);
+    vec2 star_angles = vec2(atan(direction.z, direction.x), asin(clamp(direction.y, -1.0, 1.0)));
+    vec2 star_cell = floor(star_angles * vec2(180.0, 120.0));
     float star_random = hash21(star_cell);
-    float night_mask = (1.0 - smoothstep(-0.08, 0.22, direction.y)) * stars_strength;
-    float star = step(0.9984, star_random) * night_mask;
+    float night_mask = smoothstep(-0.08, 0.22, direction.y) * stars_strength;
+    float star = step(0.9978, star_random) * night_mask;
     float twinkle = 0.65 + 0.35 * sin(TIME * 2.2 + star_random * 90.0);
     sky_tone += vec3(0.70, 0.82, 1.0) * star * twinkle * 0.8;
 

@@ -580,6 +580,7 @@ func _create_world_environment() -> void:
 	sky_material.set_shader_parameter("cloud_color", Color(0.98, 0.97, 0.91))
 	sky_material.set_shader_parameter("cloud_strength", 0.72)
 	sky_material.set_shader_parameter("stars_strength", 0.0)
+	sky_material.set_shader_parameter("sun_strength", 1.0)
 	sky.sky_material = sky_material
 	world_environment_resource.sky = sky
 	world_environment_resource.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -3450,6 +3451,7 @@ func _update_day_cycle() -> void:
 		sky_material.set_shader_parameter("cloud_color", Color(0.96, 0.98, 1.0).lerp(Color(1.0, 0.63, 0.48), maxf(sunset_amount, dawn_amount) * 0.72))
 		sky_material.set_shader_parameter("cloud_strength", 0.72 + day_blend * 0.12)
 		sky_material.set_shader_parameter("stars_strength", 1.0 - day_blend)
+		sky_material.set_shader_parameter("sun_strength", clampf(day_blend + maxf(sunset_amount, dawn_amount) * 0.55, 0.0, 1.0))
 		sky_material.set_shader_parameter("sun_direction", Vector3(cos(angle), maxf(sin(angle), 0.04), sin(angle * 0.63)).normalized())
 	if is_instance_valid(world_environment_resource):
 		world_environment_resource.ambient_light_energy = 0.34 + day_blend * 0.62
