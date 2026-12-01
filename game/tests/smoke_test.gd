@@ -122,6 +122,16 @@ func _run() -> void:
 			var stage_root: Node3D = tower_system.get("stage_root") as Node3D
 			if stage_root == null or stage_root.get_node_or_null("StageGroundCollision") == null:
 				failures.append("tower floor did not build its floating-world ground and collision")
+			var stage_ground: Node3D = stage_root.get_node_or_null("StageGroundCollision") as Node3D if stage_root != null else null
+			if stage_ground == null or stage_ground.get_child_count() < 10:
+				failures.append("tower miniature-world path does not have enough individual collision platforms")
+			if not tower_system.has_method("_recover_from_stage_fall"):
+				failures.append("tower stage is missing its void-fall recovery safety")
+			elif tower_player != null:
+				tower_player.global_position.y = 980.0
+				tower_system.call("_recover_from_stage_fall")
+				if tower_player.global_position.y < 990.0:
+					failures.append("falling off a tower world did not return the player to the safe entrance")
 			if tower_player == null or tower_player.global_position.y < 900.0:
 				failures.append("tower entrance did not safely transfer the player into the stage world")
 			tower_system.call("_on_guardian_defeated", "tower_guardian_001")
