@@ -902,8 +902,8 @@ func _run() -> void:
 	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
 		failures.append("saved campfire did not restore")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 8:
-		failures.append("version 8 save data was not written")
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 9:
+		failures.append("version 9 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
 	if int(save_data.get("world_generation_version", 0)) != 7:

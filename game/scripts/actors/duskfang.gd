@@ -225,7 +225,9 @@ func _update_animation(delta: float) -> void:
 	if is_instance_valid(body_visual):
 		body_visual.position.y = 0.82 + (absf(sin(animation_clock)) * 0.055 if moving else sin(animation_clock) * 0.018)
 		body_visual.rotation.z = clampf(-velocity.x * 0.035, -0.12, 0.12)
-		body_visual.modulate = Color(1.0, 0.72, 0.78) if hit_reaction_timer > 0.0 else Color.WHITE
+		var body_material: StandardMaterial3D = body_visual.material_override as StandardMaterial3D
+		if body_material != null:
+			body_material.albedo_color = Color(0.42, 0.30, 0.58) if hit_reaction_timer > 0.0 else Color(0.12, 0.105, 0.22)
 	if is_instance_valid(head_pivot):
 		var telegraph: float = 1.0 if state == State.WINDUP else 0.0
 		head_pivot.rotation.x = lerpf(head_pivot.rotation.x, -0.30 * telegraph + sin(animation_clock * 0.42) * 0.025, 1.0 - exp(-8.0 * delta))
