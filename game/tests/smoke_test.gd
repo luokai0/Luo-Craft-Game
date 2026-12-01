@@ -103,6 +103,17 @@ func _run() -> void:
 	var player_visual: Node3D = game.get("player_visual_root") as Node3D
 	if player_visual == null or player_visual.get_node_or_null("AnimeIrisLeft") == null or player_visual.get_node_or_null("AnimeHairCap") == null:
 		failures.append("player anime face and hair details are missing")
+	var tower_system: Node = game.get("tower_system") as Node
+	if tower_system == null:
+		failures.append("physical 100-stage tower system is not attached to the live valley")
+	else:
+		if not bool(tower_system.call("has_landmark")):
+			failures.append("anime tower landmark is missing from Mosslight Valley")
+		var tower_gate: Node3D = tower_system.call("get_gate_interaction_node") as Node3D
+		if tower_gate == null or not tower_gate.has_meta("tower_gate"):
+			failures.append("tower entrance gate is not physically interactive")
+		if int(tower_system.call("get_highest_unlocked")) != 1:
+			failures.append("new tower progression must begin with floor 1 unlocked")
 	var field_journal: Label = game.get("quest_label") as Label
 	if field_journal == null or field_journal.name != "FieldQuestTracker":
 		failures.append("field journal quest tracker is missing")
@@ -950,7 +961,7 @@ func _run() -> void:
 	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
 		failures.append("saved campfire did not restore")
 	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
-	if not save_data is Dictionary or int(save_data.get("version", 0)) != 9:
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 10:
 		failures.append("version 9 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
@@ -958,6 +969,8 @@ func _run() -> void:
 		failures.append("world generation version was not written")
 	if not save_data.has("equipment") or not save_data.has("mana"):
 		failures.append("RPG equipment and mana were not persisted")
+	if not save_data.has("tower") or not save_data.get("tower", {}) is Dictionary:
+		failures.append("100-stage tower progress was not included in the version 10 save")
 	var test_inventory: Dictionary = game.get("inventory")
 	test_inventory["iron_sword"] = 1
 	game.call("_equip_item", "iron_sword")
