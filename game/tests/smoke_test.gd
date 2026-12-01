@@ -52,13 +52,16 @@ func _run() -> void:
 		var repeated: Dictionary = tower.call("complete_floor", 1, 2, [1])
 		if int(repeated.get("highest_unlocked", 0)) != 2 or repeated.get("newly_cleared", false):
 			failures.append("replaying a cleared tower floor duplicated its progression reward")
-		var final_reward: Dictionary = tower.call("floor_reward", 100)
-		if int(final_reward.get("astral_crown", 0)) != 1 or int(final_reward.get("tower_essence", 0)) < 1:
-			failures.append("the hundredth floor is missing its unique legendary reward")
-		if not tower.call("floor_reward", 0).is_empty():
-			failures.append("invalid tower floor produced a reward")
-		if float(tower.call("boss_scale_for_floor", 10)) <= 1.0 or float(tower.call("boss_scale_for_floor", 100)) <= float(tower.call("boss_scale_for_floor", 10)):
-			failures.append("milestone and final tower bosses do not have distinct anime scale tiers")
+		if not tower.has_method("floor_reward") or not tower.has_method("boss_scale_for_floor"):
+			failures.append("tower is missing its final reward and boss scale contracts")
+		else:
+			var final_reward: Dictionary = tower.call("floor_reward", 100)
+			if int(final_reward.get("astral_crown", 0)) != 1 or int(final_reward.get("tower_essence", 0)) < 1:
+				failures.append("the hundredth floor is missing its unique legendary reward")
+			if not tower.call("floor_reward", 0).is_empty():
+				failures.append("invalid tower floor produced a reward")
+			if float(tower.call("boss_scale_for_floor", 10)) <= 1.0 or float(tower.call("boss_scale_for_floor", 100)) <= float(tower.call("boss_scale_for_floor", 10)):
+				failures.append("milestone and final tower bosses do not have distinct anime scale tiers")
 	var stage_generator_script: Script = load("res://scripts/world/tower_stage_generator.gd") as Script
 	if stage_generator_script == null:
 		failures.append("tower miniature-world generator is missing")
