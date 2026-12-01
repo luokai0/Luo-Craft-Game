@@ -27,6 +27,31 @@ func _run() -> void:
 	for _physics_step in range(30):
 		await physics_frame
 	var failures: Array[String] = []
+	var tower_script: Script = load("res://scripts/systems/tower_progression.gd") as Script
+	if tower_script == null:
+		failures.append("100-stage tower progression system is missing")
+	else:
+		var tower: RefCounted = tower_script.new()
+		if int(tower.call("MAX_FLOORS")) != 100:
+			failures.append("tower must expose exactly 100 floors")
+		if not bool(tower.call("can_enter_floor", 1, 1)) or bool(tower.call("can_enter_floor", 2, 1)):
+			failures.append("tower floor unlock gate is incorrect")
+		if bool(tower.call("can_enter_floor", 101, 100)) or bool(tower.call("can_enter_floor", 0, 1)):
+			failures.append("tower accepted an out-of-range floor")
+		var first_theme: Dictionary = tower.call("floor_theme", 1)
+		var tenth_theme: Dictionary = tower.call("floor_theme", 100)
+		if str(first_theme.get("id", "")) != "verdant_awakening" or str(tenth_theme.get("id", "")) != "celestial_throne":
+			failures.append("tower biome families do not cover the first and final floors")
+		var seed_a: int = int(tower.call("floor_seed", 2026, 37))
+		var seed_b: int = int(tower.call("floor_seed", 2026, 37))
+		if seed_a != seed_b or seed_a == 0:
+			failures.append("tower floor seeds are not deterministic")
+		var completion: Dictionary = tower.call("complete_floor", 1, 1, [])
+		if int(completion.get("highest_unlocked", 0)) != 2 or not completion.get("cleared", []).has(1):
+			failures.append("clearing a tower floor did not unlock exactly the next floor")
+		var repeated: Dictionary = tower.call("complete_floor", 1, 2, [1])
+		if int(repeated.get("highest_unlocked", 0)) != 2 or repeated.get("newly_cleared", false):
+			failures.append("replaying a cleared tower floor duplicated its progression reward")
 	_run_terrain_seed_sweep(failures)
 	# A syntactically valid but structurally corrupt primary save must not mask
 	# a valid rotating backup. This protects players after interrupted writes.
