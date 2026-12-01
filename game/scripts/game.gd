@@ -3625,6 +3625,11 @@ func _update_target_hint() -> void:
 			action_text = "ENTER"
 			var selected_floor_value: int = int(tower_system.call("get_selected_floor")) if is_instance_valid(tower_system) else 1
 			target_label.text = "TOWER OF 100 WORLDS  •  FLOOR %03d SELECTED  •  TAP ENTER" % selected_floor_value
+		elif target is Node and target.has_meta("tower_next_floor"):
+			var floor_claimed: bool = bool(tower_system.get("floor_claimed")) if is_instance_valid(tower_system) else false
+			var next_floor_number: int = int(tower_system.get("active_floor")) + 1 if is_instance_valid(tower_system) else 2
+			action_text = "NEXT" if floor_claimed else "SEALED"
+			target_label.text = "ENTER FLOOR %03d  •  NEXT MINIATURE WORLD" % next_floor_number if floor_claimed else "EXIT SEALED  •  CLAIM THE FLOOR SIGIL FIRST"
 		elif target is Node and target.has_meta("tower_return"):
 			action_text = "RETURN"
 			target_label.text = "RETURN TO MOSSLIGHT VALLEY  •  TOWER PROGRESS IS SAVED"

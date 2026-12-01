@@ -341,6 +341,8 @@ func _build_stage_world(floor: int) -> void:
 		_material(primary.lerp(secondary, 0.42), 0.86)
 	]
 	var glow: StandardMaterial3D = _material(accent, 0.28, accent * 0.55, 1.5)
+	_create_stage_sky_islands(stage_root, rock, glow)
+	_create_stage_motes(stage_root, glow)
 	var island_mesh: CylinderMesh = CylinderMesh.new()
 	island_mesh.top_radius = 27.0
 	island_mesh.bottom_radius = 24.0
@@ -351,6 +353,16 @@ func _build_stage_world(floor: int) -> void:
 	platform_collision_root.name = "StageGroundCollision"
 	stage_root.add_child(platform_collision_root)
 	var walkable: Array = layout.get("walkable", [])
+	var scenic_path: Array = layout.get("path", [])
+	for crystal_index in range(2, scenic_path.size() - 1, 3):
+		var crystal_cell: Vector2i = scenic_path[crystal_index]
+		var crystal_mesh: CylinderMesh = CylinderMesh.new()
+		crystal_mesh.top_radius = 0.0
+		crystal_mesh.bottom_radius = 0.34
+		crystal_mesh.height = 1.55 + float((crystal_index + floor) % 3) * 0.35
+		crystal_mesh.radial_segments = 6
+		var crystal_position: Vector3 = _cell_position(crystal_cell) + Vector3(1.22, crystal_mesh.height * 0.5, 0.0)
+		_add_mesh(stage_root, "AnimePathCrystal_%02d" % crystal_index, crystal_mesh, glow, crystal_position, Vector3.ONE, Vector3(0.0, float(crystal_index) * 0.36, 0.0))
 	for index in range(walkable.size()):
 		var cell: Vector2i = walkable[index]
 		var tile_position: Vector3 = _cell_position(cell) + Vector3(0.0, 0.10, 0.0)
@@ -655,3 +667,45 @@ func _restore_valley_atmosphere() -> void:
 	if sun_light != null:
 		sun_light.light_color = original_sun_color
 		sun_light.light_energy = original_sun_energy
+
+
+func _create_stage_sky_islands(parent: Node3D, rock: StandardMaterial3D, glow: StandardMaterial3D) -> void:
+	for island_index in range(4):
+		var angle: float = TAU * float(island_index) / 4.0 + 0.35
+		var island_position: Vector3 = Vector3(cos(angle) * 31.0, -2.7 + sin(float(island_index) * 1.7) * 1.1, sin(angle) * 31.0)
+		var island_mesh: SphereMesh = SphereMesh.new()
+		island_mesh.radius = 4.2
+		island_mesh.height = 2.4
+		island_mesh.radial_segments = 8
+		island_mesh.rings = 4
+		_add_mesh(parent, "FloatingSkyIsland_%02d" % island_index, island_mesh, rock, island_position, Vector3(1.3, 0.68, 1.0))
+		var crystal: CylinderMesh = CylinderMesh.new()
+		crystal.top_radius = 0.0
+		crystal.bottom_radius = 0.62
+		crystal.height = 2.2
+		crystal.radial_segments = 6
+		_add_mesh(parent, "SkyIslandCrystal_%02d" % island_index, crystal, glow, island_position + Vector3(0.0, 2.1, 0.0))
+
+
+func _create_stage_motes(parent: Node3D, glow: StandardMaterial3D) -> void:
+	var mote_mesh: SphereMesh = SphereMesh.new()
+	mote_mesh.radius = 0.12
+	mote_mesh.height = 0.24
+	mote_mesh.radial_segments = 6
+	mote_mesh.rings = 3
+	var multimesh: MultiMesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mote_mesh
+	multimesh.instance_count = 28
+	for mote_index in range(multimesh.instance_count):
+		var angle: float = float(mote_index) * 2.399963
+		var radius: float = 5.0 + float(mote_index % 6) * 2.6
+		var mote_position: Vector3 = Vector3(cos(angle) * radius, 1.8 + float(mote_index % 7) * 0.85, sin(angle) * radius)
+		var mote_scale: float = 0.42 + float(mote_index % 3) * 0.16
+		multimesh.set_instance_transform(mote_index, Transform3D(Basis().scaled(Vector3.ONE * mote_scale), mote_position))
+	var motes: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	motes.name = "AnimeStageMotes"
+	motes.multimesh = multimesh
+	motes.material_override = glow
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(motes)
