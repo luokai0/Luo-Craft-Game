@@ -142,21 +142,21 @@ func slope_at(x: float, z: float) -> float:
 func terrain_color(x: float, z: float, elevation: float, local_slope: float = -1.0) -> Color:
 	var variation: float = detail_noise.get_noise_2d(x * 1.35, z * 1.35)
 	var moisture: float = moisture_at(x, z)
-	var meadow: Color = Color(0.13, 0.23, 0.15).lerp(Color(0.30, 0.40, 0.23), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
-	var damp_moss: Color = Color(0.10, 0.22, 0.17)
+	var meadow: Color = Color(0.20, 0.43, 0.18).lerp(Color(0.44, 0.66, 0.25), clampf(variation * 0.5 + 0.5, 0.0, 1.0))
+	var damp_moss: Color = Color(0.12, 0.33, 0.25)
 	var ground: Color = meadow.lerp(damp_moss, moisture * 0.34)
 	var spawn_clearing: float = 1.0 - smooth_range(5.0, 15.0, Vector2(x, z).length())
-	ground = ground.lerp(Color(0.23, 0.32, 0.18), spawn_clearing * 0.42)
+	ground = ground.lerp(Color(0.32, 0.49, 0.20), spawn_clearing * 0.42)
 	var river_distance: float = absf(x - river_center(z))
 	var bank_blend: float = (1.0 - smooth_range(3.8, 8.5, river_distance)) * 0.42
-	ground = ground.lerp(Color(0.39, 0.34, 0.23), bank_blend)
+	ground = ground.lerp(Color(0.56, 0.48, 0.30), bank_blend)
 	var resolved_slope: float = local_slope if local_slope >= 0.0 else slope_at(x, z)
 	var elevation_rock: float = clampf((elevation - 2.5) / 5.0, 0.0, 0.78)
 	var slope_rock: float = smooth_range(0.16, 0.52, resolved_slope) * 0.48
 	var rock_blend: float = clampf(maxf(elevation_rock, slope_rock), 0.0, 0.82)
-	ground = ground.lerp(Color(0.39, 0.40, 0.38), rock_blend)
+	ground = ground.lerp(Color(0.52, 0.56, 0.59), rock_blend)
 	var wet_moss_mask: float = smooth_range(0.48, 0.86, moisture) * (1.0 - smooth_range(0.22, 0.55, resolved_slope))
-	ground = ground.lerp(Color(0.12, 0.25, 0.17), wet_moss_mask * 0.16)
+	ground = ground.lerp(Color(0.17, 0.38, 0.24), wet_moss_mask * 0.16)
 	return ground
 
 

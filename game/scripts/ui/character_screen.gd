@@ -7,9 +7,9 @@ signal unequip_requested(slot_id: String)
 signal use_requested(item_id: String)
 signal ability_requested(ability_id: String)
 
-const GOLD := Color("#d7b56d")
-const TEXT := Color("#f1dfb9")
-const MUTED := Color("#b9a17c")
+const GOLD := Color("#f2ca75")
+const TEXT := Color("#edf5ff")
+const MUTED := Color("#9fb9d7")
 const SLOTS := {"head":"Head","chest":"Chest","hands":"Hands","legs":"Legs","weapon":"Weapon","shield":"Shield"}
 const ITEMS := {
  "wood":{"name":"Wood","icon":"🪵","kind":"material"},
@@ -91,25 +91,25 @@ func _label(value: String, size: int = 15, color: Color = TEXT) -> Label:
  l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  return l
 
-func _button(b: Button, fill: Color = Color("#38271d")) -> void:
+func _button(b: Button, fill: Color = Color("#172d4a")) -> void:
  b.focus_mode = Control.FOCUS_ALL
  b.add_theme_font_size_override("font_size",14)
  b.add_theme_color_override("font_color",TEXT)
- b.add_theme_stylebox_override("normal",_style(fill,Color("#987544")))
- b.add_theme_stylebox_override("hover",_style(Color("#59402a"),GOLD))
- b.add_theme_stylebox_override("pressed",_style(Color("#70502c"),Color("#f5d88d")))
- b.add_theme_stylebox_override("focus",_style(Color("#59402a"),Color.WHITE))
+ b.add_theme_stylebox_override("normal",_style(fill,Color("#527fa8")))
+ b.add_theme_stylebox_override("hover",_style(Color("#234d70"),Color("#8ce6ff")))
+ b.add_theme_stylebox_override("pressed",_style(Color("#17627a"),Color("#f5d88d")))
+ b.add_theme_stylebox_override("focus",_style(Color("#234d70"),Color.WHITE))
 
 func _build() -> void:
  var shade := ColorRect.new()
- shade.color = Color(0.025,0.018,0.012,0.80)
+ shade.color = Color(0.012,0.025,0.065,0.82)
  shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(shade)
  var frame := PanelContainer.new()
  frame.set_anchors_preset(Control.PRESET_CENTER)
  frame.position = Vector2(-590,-326)
  frame.size = Vector2(1180,652)
- frame.add_theme_stylebox_override("panel",_style(Color("#241912"),Color("#c9a45e")))
+ frame.add_theme_stylebox_override("panel",_style(Color("#101d35"),Color("#d7b56d")))
  add_child(frame)
  var root := VBoxContainer.new()
  root.add_theme_constant_override("separation",7)
@@ -121,7 +121,7 @@ func _build() -> void:
  header.add_child(heading)
  var close := Button.new()
  close.text = "✕  CLOSE"
- _button(close,Color("#4a2922"))
+ _button(close,Color("#482b38"))
  close.pressed.connect(func(): close_requested.emit())
  header.add_child(close)
  var line := HSeparator.new()
@@ -169,7 +169,7 @@ func _build() -> void:
  columns.add_child(status.get_parent())
  var portrait := PanelContainer.new()
  portrait.custom_minimum_size.y = 120
- portrait.add_theme_stylebox_override("panel",_style(Color("#30251b"),Color("#80613b")))
+ portrait.add_theme_stylebox_override("panel",_style(Color("#142a49"),Color("#6cb9dd")))
  status.add_child(portrait)
  var portrait_text := _label("✧  AETHERWILD  ✧\nTHE FRONTIER WANDERER",18,GOLD)
  portrait_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -183,7 +183,7 @@ func _build() -> void:
   var bar := ProgressBar.new()
   bar.custom_minimum_size.y = 14
   bar.show_percentage = false
-  bar.add_theme_stylebox_override("background",_style(Color("#17120f"),Color("#5a4937")))
+  bar.add_theme_stylebox_override("background",_style(Color("#0c1628"),Color("#527fa8")))
   bar.add_theme_stylebox_override("fill",_style(Color("#a33b32") if key=="health" else (Color("#397eae") if key=="mana" else Color("#b18a3d")),Color("#e0c27b")))
   row.add_child(bar)
   bars[key] = bar
@@ -220,7 +220,7 @@ func _build() -> void:
   b.custom_minimum_size = Vector2(0,55)
   b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
   b.text = str(skill.icon)+"\n"+str(skill.name)
-  _button(b,Color("#30251b"))
+  _button(b,Color("#193453"))
   var skill_id := str(skill.id)
   b.pressed.connect(_request_ability.bind(skill_id))
   skill_row.add_child(b)
@@ -228,7 +228,7 @@ func _build() -> void:
 
 func _section(title_text: String) -> VBoxContainer:
  var panel := PanelContainer.new()
- panel.add_theme_stylebox_override("panel",_style(Color("#2a1e16"),Color("#8d7045")))
+ panel.add_theme_stylebox_override("panel",_style(Color("#172945"),Color("#5d94bd")))
  var box := VBoxContainer.new()
  panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
  panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -260,7 +260,7 @@ func _refresh_inventory() -> void:
   b.custom_minimum_size = Vector2(68,58)
   b.text = str(info.get("icon","◆"))+"\n"+str(count)
   b.tooltip_text = str(info.get("name",id))
-  _button(b,Color("#76634d"))
+  _button(b,Color("#244767"))
   b.pressed.connect(_select_item.bind(id))
   grid.add_child(b)
  if selected_item == "" or int(inventory.get(selected_item,0)) <= 0:
@@ -286,7 +286,7 @@ func _show_selected() -> void:
  use_button.disabled = info.get("kind","") != "food" and selected_item != "torch"
  for child in grid.get_children():
   if child is Button and child.tooltip_text == str(info.get("name",selected_item)):
-   child.add_theme_stylebox_override("normal",_style(Color("#76552b"),Color("#ffe29b")))
+   child.add_theme_stylebox_override("normal",_style(Color("#214c70"),Color("#ffe29b")))
 
 func _refresh_status() -> void:
  var values: Dictionary = data.get("bars",{})

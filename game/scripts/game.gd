@@ -485,11 +485,11 @@ func _create_materials() -> void:
 	grass_material.set_shader_parameter("macro_scale", 0.24)
 	grass_material.set_shader_parameter("micro_scale", 2.4)
 	trunk_material = _material(Color(0.30, 0.19, 0.11), 0.9)
-	leaf_material = _material(Color(0.16, 0.34, 0.21), 0.92)
+	leaf_material = _material(Color(0.17, 0.46, 0.23), 0.92)
 	canopy_materials = [
-		_material(Color(0.12, 0.27, 0.17), 0.94),
-		_material(Color(0.18, 0.34, 0.20), 0.92),
-		_material(Color(0.24, 0.39, 0.22), 0.90)
+		_material(Color(0.10, 0.31, 0.18), 0.94),
+		_material(Color(0.17, 0.43, 0.22), 0.92),
+		_material(Color(0.29, 0.54, 0.25), 0.90)
 	]
 	rock_material = _material(Color(0.38, 0.42, 0.43), 0.88)
 	plant_material = _material(Color(0.48, 0.62, 0.30), 0.9)
@@ -2576,7 +2576,7 @@ func _create_hud() -> void:
 	top_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	top_panel.position = Vector2(22.0, 18.0)
 	top_panel.custom_minimum_size = Vector2(370.0, 120.0)
-	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.065, 0.055, 0.90)))
+	top_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.055, 0.12, 0.92)))
 	hud.add_child(top_panel)
 	var top_box: VBoxContainer = VBoxContainer.new()
 	top_box.add_theme_constant_override("separation", 2)
@@ -2584,7 +2584,7 @@ func _create_hud() -> void:
 	var title: Label = Label.new()
 	title.text = "AETHERWILD  /  M O S S L I G H T"
 	title.add_theme_font_size_override("font_size", 15)
-	title.add_theme_color_override("font_color", Color(0.82, 0.82, 0.62))
+	title.add_theme_color_override("font_color", Color(0.48, 0.85, 1.0))
 	top_box.add_child(title)
 	day_label = Label.new()
 	day_label.text = "DAY 01  •  DAWN"
@@ -2594,12 +2594,12 @@ func _create_hud() -> void:
 	status_label = Label.new()
 	status_label.text = "WOOD 0   STONE 0   FIBER 0"
 	status_label.add_theme_font_size_override("font_size", 13)
-	status_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.62))
+	status_label.add_theme_color_override("font_color", Color(0.98, 0.82, 0.48))
 	top_box.add_child(status_label)
 	survival_label = Label.new()
 	survival_label.text = "HP 100   FOOD 100   WATER 100   ENERGY 100"
 	survival_label.add_theme_font_size_override("font_size", 12)
-	survival_label.add_theme_color_override("font_color", Color(0.78, 0.90, 0.78))
+	survival_label.add_theme_color_override("font_color", Color(0.65, 0.86, 0.98))
 	top_box.add_child(survival_label)
 
 	message_label = Label.new()
@@ -2756,7 +2756,7 @@ func _panel_style(color: Color, radius: int = 14) -> StyleBoxFlat:
 	style.border_width_right = 1
 	style.border_width_top = 1
 	style.border_width_bottom = 1
-	style.border_color = Color(0.72, 0.69, 0.48, 0.48)
+	style.border_color = Color(0.38, 0.72, 0.94, 0.66)
 	style.content_margin_left = 14.0
 	style.content_margin_right = 14.0
 	style.content_margin_top = 10.0
@@ -2812,12 +2812,12 @@ func _add_panel_toggle_button(parent: Control, text_value: String, action: Calla
 func _style_hud_button(button: Button) -> void:
 	button.focus_mode = Control.FOCUS_ALL
 	button.add_theme_font_size_override("font_size", 14)
-	button.add_theme_color_override("font_color", Color(0.94, 0.93, 0.82))
-	button.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.87))
-	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.085, 0.07, 0.94), 12))
-	button.add_theme_stylebox_override("hover", _panel_style(Color(0.13, 0.20, 0.14, 0.98), 12))
-	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.30, 0.34, 0.20, 0.99), 12))
-	button.add_theme_stylebox_override("focus", _panel_style(Color(0.22, 0.28, 0.17, 1.0), 12))
+	button.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.035, 0.075, 0.15, 0.96), 12))
+	button.add_theme_stylebox_override("hover", _panel_style(Color(0.08, 0.22, 0.38, 0.98), 12))
+	button.add_theme_stylebox_override("pressed", _panel_style(Color(0.08, 0.34, 0.43, 0.99), 12))
+	button.add_theme_stylebox_override("focus", _panel_style(Color(0.12, 0.25, 0.40, 1.0), 12))
 
 
 func _set_sprinting(enabled: bool) -> void:
