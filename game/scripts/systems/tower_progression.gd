@@ -15,6 +15,9 @@ const THEMES: Array[Dictionary] = [
 	{"id": "celestial_throne", "name": "Celestial Throne", "first_floor": 91, "last_floor": 100, "palette": [Color(0.48, 0.39, 0.73), Color(0.91, 0.82, 0.64), Color(0.18, 0.17, 0.39)], "accent": Color(1.0, 0.87, 0.58), "sky": Color(0.38, 0.37, 0.68), "boss": "The Astral Monarch"}
 ]
 
+func get_max_floors() -> int:
+	return MAX_FLOORS
+
 func validate_floor(floor: int) -> bool:
 	return floor >= 1 and floor <= MAX_FLOORS
 
