@@ -982,7 +982,7 @@ func _run_terrain_seed_sweep(failures: Array[String]) -> void:
 	var sample_points: Array[Vector2] = [
 		Vector2(0.0, 0.0), Vector2(48.0, -49.0), Vector2(-43.0, 34.0),
 		Vector2(78.0, 72.0), Vector2(-72.0, -64.0), Vector2(20.0, 42.0),
-		Vector2(-38.0, -12.0), Vector2(61.0, 24.0), Vector2(-12.0, 73.0)
+		Vector2(-38.0, -12.0), Vector2(61.0, 24.0), Vector2(-12.0, 73.0), Vector2(-18.0, -18.0)
 	]
 	for seed_index in range(200):
 		var seed_value: int = seed_index + 1
@@ -1003,7 +1003,8 @@ func _run_terrain_seed_sweep(failures: Array[String]) -> void:
 		var spawn_slope: float = float(candidate.call("slope_at", 0.0, 0.0))
 		var shrine_slope: float = float(candidate.call("slope_at", 48.0, -49.0))
 		var circle_slope: float = float(candidate.call("slope_at", -43.0, 34.0))
-		if spawn_slope > 0.03 or shrine_slope > 0.03 or circle_slope > 0.03:
+		var tower_slope: float = float(candidate.call("slope_at", -18.0, -18.0))
+		if spawn_slope > 0.03 or shrine_slope > 0.03 or circle_slope > 0.03 or tower_slope > 0.03:
 			seed_failed = true
 		var river_x: float = float(candidate.call("river_center", 0.0))
 		var channel_height: float = float(candidate.call("height_at", river_x, 0.0))
