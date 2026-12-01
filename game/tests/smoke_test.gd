@@ -140,6 +140,13 @@ func _run() -> void:
 				failures.append("tower floor is missing its conquerable sigil")
 			else:
 				tower_system.call("handle_interaction", sigil)
+			var next_floor_gate: Node3D = stage_root.get_node_or_null("StageNextFloorPortal_Interaction") as Node3D if stage_root != null else null
+			if next_floor_gate == null or not next_floor_gate.has_meta("tower_next_floor"):
+				failures.append("conquered tower floor is missing its onward portal")
+			else:
+				tower_system.call("handle_interaction", next_floor_gate)
+				if int(tower_system.get("active_floor")) != 2 or str(tower_system.get("stage_root").name) != "TowerStage_002":
+					failures.append("onward portal did not transition directly to the next unlocked world")
 			if int(tower_system.call("get_highest_unlocked")) != 2 or not tower_system.call("get_cleared_floors").has(1):
 				failures.append("claiming the first tower sigil did not unlock floor 2")
 			tower_system.call("return_to_valley")
