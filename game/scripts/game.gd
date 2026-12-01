@@ -121,6 +121,20 @@ var campfire_flames: Array[MeshInstance3D] = []
 var wind_clock: float = 0.0
 var camera_feedback_strength: float = 0.0
 var camera_feedback_clock: float = 0.0
+var combo_index: int = 0
+var combo_window: float = 0.0
+var attack_recovery: float = 0.0
+var dodge_remaining: float = 0.0
+var invulnerability_remaining: float = 0.0
+var dodge_direction: Vector3 = Vector3.ZERO
+var dodge_cooldown: float = 0.0
+var attack_swing: float = 0.0
+var enemies_defeated_total: int = 0
+var resources_gathered_total: int = 0
+var quest_label: Label
+var weather_intensity: float = 0.0
+var weather_target: float = 0.0
+var weather_change_timer: float = 48.0
 var harvested_ids: Array[String] = []
 var campfire_positions: Array[Vector3] = []
 var inventory: Dictionary = {"wood": 0, "stone": 0, "fiber": 0, "berries": 0, "axe": 0, "pickaxe": 0, "torch": 0}
@@ -224,6 +238,8 @@ func _process(delta: float) -> void:
 		_save_game()
 	_update_day_cycle()
 	_update_ability_timers(delta)
+	_update_combat_timers(delta)
+	_update_weather(delta)
 	_update_survival(delta)
 	_update_resource_regrowth(delta)
 	_update_wildlife(delta)
@@ -323,6 +339,9 @@ func _physics_process(delta: float) -> void:
 			_perform_jump()
 		else:
 			jump_buffer_remaining = maxf(0.0, jump_buffer_remaining - delta)
+	if dodge_remaining > 0.0:
+		player.velocity.x = dodge_direction.x * 12.5
+		player.velocity.z = dodge_direction.z * 12.5
 	player.move_and_slide()
 	_constrain_player_to_world()
 	_update_camera_collision()
@@ -2745,6 +2764,8 @@ func _create_hud() -> void:
 
 	action_button = _add_hud_button("ACTION", Vector2(-156.0, -72.0), Callable(self, "_interact"), Vector2(140.0, 58.0))
 	_add_hud_button("JUMP", Vector2(-156.0, -138.0), Callable(self, "_jump"), Vector2(112.0, 50.0))
+	_add_hud_button("STRIKE", Vector2(-284.0, -192.0), Callable(self, "_combat_attack_from_ray"), Vector2(112.0, 50.0))
+	_add_hud_button("DODGE", Vector2(-284.0, -252.0), Callable(self, "_dodge"), Vector2(112.0, 50.0))
 	_add_toggle_hud_button("SPRINT", Vector2(-284.0, -72.0), Callable(self, "_set_sprinting"), Vector2(112.0, 50.0))
 	_add_hud_button("BAG", Vector2(-284.0, -132.0), Callable(self, "_toggle_inventory"), Vector2(112.0, 50.0))
 	_add_hud_button("TOOLS", Vector2(-156.0, -198.0), Callable(self, "_toggle_tools"), Vector2(112.0, 46.0))
@@ -3017,16 +3038,26 @@ func _attack_enemy(enemy: Node3D) -> void:
 	var weapon_id: String = str(equipment.get("weapon", ""))
 	if weapon_id != "":
 		damage += 17.0
+	if combo_window > 0.0:
+		combo_index = (combo_index % 3) + 1
+	else:
+		combo_index = 1
+	combo_window = 0.72
+	attack_recovery = 0.24 if combo_index < 3 else 0.38
+	attack_swing = 0.28
+	damage *= [1.0, 1.18, 1.48][combo_index - 1]
 	var hit: bool = bool(enemy.call("take_damage", damage, player))
 	if hit:
-		_trigger_camera_feedback(0.075)
-		_set_message("SWORD STRIKE  •  %d DAMAGE" % int(round(damage)), 1.5)
+		_trigger_camera_feedback(0.045 + float(combo_index) * 0.018)
+		_set_message("COMBO %d  •  %d DAMAGE" % [combo_index, int(round(damage))], 1.5)
 	else:
 		_set_message("The creature is already down.", 1.2)
 
 
 func receive_enemy_damage(damage: float, source: Node3D) -> void:
-	if health <= 0.0:
+	if health <= 0.0 or invulnerability_remaining > 0.0:
+		if invulnerability_remaining > 0.0:
+			_set_message("PERFECT DODGE  •  NO DAMAGE", 1.0)
 		return
 	var defense: float = maxf(0.0, float(character_attributes.get("vitality", 10)) * 1.5)
 	if str(equipment.get("shield", "")) != "":
@@ -3045,6 +3076,65 @@ func _on_duskfang_defeated(enemy_id: String) -> void:
 	_add_item("berries", 1)
 	_set_message("DUSKFANG DEFEATED  •  +2 FIBER  +1 BERRY", 3.0)
 	_update_inventory_text()
+
+
+func _combat_attack_from_ray() -> void:
+	if attack_recovery > 0.0 or not is_instance_valid(interaction_ray):
+		return
+	interaction_ray.force_raycast_update()
+	if interaction_ray.is_colliding():
+		var target: Object = interaction_ray.get_collider()
+		if target is Node3D and target.has_meta("enemy_id"):
+			_attack_enemy(target as Node3D)
+			return
+	_set_message("No hostile target in range.", 1.1)
+
+
+func _dodge() -> void:
+	if dodge_cooldown > 0.0 or stamina < 18.0 or not is_instance_valid(player):
+		_set_message("Dodge unavailable  •  recover stamina.", 1.0)
+		return
+	var forward: Vector3 = -camera_pivot.global_basis.z
+	var right: Vector3 = camera_pivot.global_basis.x
+	forward.y = 0.0
+	right.y = 0.0
+	var desired: Vector3 = right * joystick_vector.x + forward * -joystick_vector.y
+	if desired.length_squared() < 0.01:
+		desired = -player.global_basis.z
+	dodge_direction = desired.normalized()
+	dodge_remaining = 0.34
+	invulnerability_remaining = 0.30
+	dodge_cooldown = 1.05
+	stamina = maxf(0.0, stamina - 18.0)
+	combo_window = 0.0
+	_trigger_camera_feedback(0.035)
+	_set_message("EVASIVE STEP", 0.75)
+
+
+func _update_combat_timers(delta: float) -> void:
+	combo_window = maxf(0.0, combo_window - delta)
+	attack_recovery = maxf(0.0, attack_recovery - delta)
+	attack_swing = maxf(0.0, attack_swing - delta)
+	dodge_remaining = maxf(0.0, dodge_remaining - delta)
+	invulnerability_remaining = maxf(0.0, invulnerability_remaining - delta)
+	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+	if combo_window <= 0.0:
+		combo_index = 0
+
+
+func _update_weather(delta: float) -> void:
+	weather_change_timer -= delta
+	if weather_change_timer <= 0.0:
+		weather_change_timer = rng.randf_range(42.0, 78.0)
+		weather_target = 0.22 if weather_target < 0.1 else 0.0
+	weather_intensity = move_toward(weather_intensity, weather_target, delta * 0.012)
+	if is_instance_valid(world_environment_resource):
+		var daylight: float = clampf(sin(world_time * TAU - PI * 0.5) * 0.5 + 0.58, 0.0, 1.0)
+		var fog_base: Color = Color(0.20, 0.18, 0.38).lerp(Color(0.62, 0.79, 0.91), daylight)
+		world_environment_resource.fog_density = 0.0018 + weather_intensity * 0.0022
+		world_environment_resource.fog_light_color = fog_base.lerp(Color(0.55, 0.66, 0.76), weather_intensity)
+	if is_instance_valid(sky_material):
+		sky_material.set_shader_parameter("cloud_strength", 0.72 + weather_intensity * 0.24)
 
 
 func _spawn_gather_feedback(position_in_world: Vector3, resource_type: String) -> void:
