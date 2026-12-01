@@ -2341,6 +2341,32 @@ func _create_player_visual() -> void:
 		player_leg_pivots.append(leg_root)
 
 
+	_build_player_anime_outlines()
+
+func _build_player_anime_outlines() -> void:
+	var outline_material: ShaderMaterial = ShaderMaterial.new()
+	outline_material.shader = load("res://shaders/anime_outline.gdshader") as Shader
+	for child in player_visual_root.get_children():
+		_add_player_anime_outlines_recursive(child, outline_material)
+
+func _add_player_anime_outlines_recursive(node: Node, outline_material: ShaderMaterial) -> void:
+	if node is MeshInstance3D:
+		var source: MeshInstance3D = node as MeshInstance3D
+		var outlined_parts: Array[String] = ["Torso", "Chest", "Head", "AnimeHairCap", "AnimeAdventurerCoat", "HornLeft", "HornRight", "WhiteArm", "PowerThigh", "LongHock"]
+		if source.name in outlined_parts and source.mesh != null:
+			var outline: MeshInstance3D = MeshInstance3D.new()
+			outline.name = "AnimeInkOutline"
+			outline.mesh = source.mesh
+			outline.material_override = outline_material
+			outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			outline.position = Vector3.ZERO
+			outline.rotation = Vector3.ZERO
+			outline.scale = Vector3.ONE
+			source.add_child(outline)
+	for child in node.get_children():
+		if child.name != "AnimeInkOutline":
+			_add_player_anime_outlines_recursive(child, outline_material)
+
 func _add_player_part(part_name: String, mesh: Mesh, material: Material, part_position: Vector3, part_rotation: Vector3, part_scale: Vector3) -> void:
 	_add_player_child_mesh(player_visual_root, part_name, mesh, material, part_position, part_rotation, part_scale)
 

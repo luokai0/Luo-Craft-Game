@@ -55,6 +55,8 @@ func _run() -> void:
 	var player_visual: Node3D = game.get("player_visual_root") as Node3D
 	if player_visual == null or player_visual.get_node_or_null("AnimeIrisLeft") == null or player_visual.get_node_or_null("AnimeHairCap") == null:
 		failures.append("player anime face and hair details are missing")
+	elif player_visual.get_node_or_null("AnimeAdventurerCoat/AnimeInkOutline") == null:
+		failures.append("player anime ink outline is missing")
 	var flowers: MultiMeshInstance3D = game.get("wildflower_instances") as MultiMeshInstance3D
 	if flowers == null or not (flowers.material_override is ShaderMaterial):
 		failures.append("wildflowers are missing their wind animation material")
