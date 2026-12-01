@@ -607,3 +607,348 @@ func _run() -> void:
 	var waterfall_curtain: MeshInstance3D = game.get_node("World/MosslightFalls/WaterCurtain") as MeshInstance3D
 	if waterfall_curtain.material_override is not ShaderMaterial:
 		failures.append("waterfall is missing its animated Compatibility-safe material")
+	else:
+		var waterfall_arrays: Array = (waterfall_curtain.mesh as ArrayMesh).surface_get_arrays(0)
+		var waterfall_uvs: PackedVector2Array = waterfall_arrays[Mesh.ARRAY_TEX_UV]
+		if waterfall_uvs.size() != 6:
+			failures.append("waterfall curtain is missing its vertical flow UVs")
+	var understory: MultiMeshInstance3D = game.get_node("World/ForestUnderstory") as MultiMeshInstance3D
+	if understory == null or understory.multimesh.instance_count < 300:
+		failures.append("forest understory instancing is missing")
+	if understory != null:
+		var fern_placement_points: Array = understory.get_meta("placement_points", []) as Array
+		if fern_placement_points.size() != understory.multimesh.instance_count:
+			failures.append("forest fern placement diagnostics do not match the rendered instance count")
+		for fern_point_value in fern_placement_points:
+			var fern_point: Vector2 = fern_point_value
+			if float(game.call("_distance_to_trail", fern_point)) < 3.95:
+				failures.append("forest fern placement overlaps the main trail clearance")
+				break
+			if float(sampler.call("moisture_at", fern_point.x, fern_point.y)) < 0.30:
+				failures.append("forest fern escaped its damp understory habitat")
+				break
+	var tree_points: Array = game.get("forest_tree_points")
+	if tree_points.size() != 60:
+		failures.append("clustered forest placement must preserve all 60 resource trees")
+	var forest_shrub_root: Node3D = game.get_node_or_null("World/ForestShrubs") as Node3D
+	if forest_shrub_root == null:
+		failures.append("forest mid-height shrub layer is missing")
+	else:
+		var shrub_points: Array = forest_shrub_root.get_meta("placement_points", []) as Array
+		var shrub_cluster_counts: Array = forest_shrub_root.get_meta("cluster_counts", []) as Array
+		if shrub_points.size() < 15 or shrub_points.size() != forest_shrub_root.get_child_count():
+			failures.append("forest shrub placement count or scene instances are incomplete")
+		if shrub_cluster_counts.size() != 6:
+			failures.append("forest shrub cluster diagnostics are incomplete")
+		else:
+			for shrub_cluster_count_value in shrub_cluster_counts:
+				if int(shrub_cluster_count_value) < 2:
+					failures.append("a forest pocket is missing its mid-height shrub layer")
+		for shrub_point_value in shrub_points:
+			var shrub_point: Vector2 = shrub_point_value
+			if not bool(game.call("_is_forest_detail_point_valid", shrub_point, 3.8, 0.48)) or float(game.call("_forest_influence", shrub_point)) < 0.55:
+				failures.append("forest shrub escaped its valid understory biome")
+				break
+			for tree_point_value in tree_points:
+				if shrub_point.distance_to(tree_point_value) < 3.59:
+					failures.append("forest shrub overlaps a tree trunk clearance")
+					break
+	var tree_cluster_indices: Array = game.get("forest_tree_cluster_indices") as Array
+	var tree_cluster_counts: Array = game.get("forest_cluster_tree_counts") as Array
+	var tree_cluster_conifer_counts: Array = game.get("forest_cluster_conifer_counts") as Array
+	if tree_cluster_indices.size() != 60 or tree_cluster_counts.size() != 6 or tree_cluster_conifer_counts.size() != 6:
+		failures.append("forest cluster placement diagnostics are incomplete")
+	else:
+		var total_cluster_trees: int = 0
+		for cluster_count_value in tree_cluster_counts:
+			var cluster_count: int = int(cluster_count_value)
+			total_cluster_trees += cluster_count
+			if cluster_count < 8 or cluster_count > 12:
+				failures.append("forest pocket population is unbalanced: %d trees" % cluster_count)
+		if total_cluster_trees != 60:
+			failures.append("forest pocket populations do not sum to 60 trees")
+		var forest_resource_map: Dictionary = game.get("resource_nodes") as Dictionary
+		var western_broadleaf_counts: Array[int] = [0, 0, 0]
+		var eastern_conifer_counts: Array[int] = [0, 0, 0]
+		for tree_index in range(60):
+			var tree_id: String = "tree_%03d" % (tree_index + 1)
+			var tree_node: Node = forest_resource_map.get(tree_id) as Node
+			if tree_node == null:
+				failures.append("stable forest resource ID is missing: %s" % tree_id)
+				continue
+			var tree_cluster_index: int = int(tree_node.get_meta("forest_cluster_index", -1))
+			var species: String = str(tree_node.get_meta("tree_species", ""))
+			if tree_cluster_index < 0 or tree_cluster_index >= 6:
+				failures.append("tree was not assigned to a forest pocket")
+			elif tree_cluster_index < 3 and species == "broadleaf":
+				western_broadleaf_counts[tree_cluster_index] += 1
+			elif tree_cluster_index >= 3 and species == "conifer":
+				eastern_conifer_counts[tree_cluster_index - 3] += 1
+		for pocket_index in range(3):
+			if western_broadleaf_counts[pocket_index] < 6:
+				failures.append("western forest pocket lost its broadleaf identity")
+			if eastern_conifer_counts[pocket_index] < 5:
+				failures.append("eastern forest pocket %d lost its conifer identity (%d)" % [pocket_index, eastern_conifer_counts[pocket_index]])
+		for cluster_index in range(6):
+			var actual_conifer_count: int = int(tree_cluster_counts[cluster_index]) - western_broadleaf_counts[cluster_index] if cluster_index < 3 else eastern_conifer_counts[cluster_index - 3]
+			if int(tree_cluster_conifer_counts[cluster_index]) != actual_conifer_count:
+				failures.append("forest species quota metadata disagrees with placed tree species")
+	var forest_spacing_is_valid: bool = true
+	for i in range(tree_points.size()):
+		var point_a: Vector2 = tree_points[i]
+		for j in range(i + 1, tree_points.size()):
+			var point_b: Vector2 = tree_points[j]
+			if point_a.distance_to(point_b) < 4.79:
+				forest_spacing_is_valid = false
+	if not forest_spacing_is_valid:
+		failures.append("forest trees violate minimum spacing")
+	var shrine_clearing_is_open: bool = true
+	for point_value in tree_points:
+		var forest_point: Vector2 = point_value
+		if forest_point.distance_to(Vector2(48.0, -49.0)) < 12.0:
+			shrine_clearing_is_open = false
+	if not shrine_clearing_is_open:
+		failures.append("forest scatter obscures the Wayfinder Shrine clearing")
+	if game.get_node_or_null("World/WhisperingStoneCircle") == null:
+		failures.append("secondary stone-circle landmark is missing")
+	else:
+		var circle_collision_body: StaticBody3D = game.get_node("World/WhisperingStoneCircle/StoneCircleCollision") as StaticBody3D
+		if circle_collision_body == null or circle_collision_body.get_child_count() != 8:
+			failures.append("stone circle monoliths and altar are missing physical collision proxies")
+	var shrine_slope: float = float(sampler.call("slope_at", 48.0, -49.0))
+	var stone_circle_slope: float = float(sampler.call("slope_at", -43.0, 34.0))
+	if shrine_slope > 0.03 or stone_circle_slope > 0.03:
+		failures.append("landmark foundations are not level enough: shrine=%.4f circle=%.4f" % [shrine_slope, stone_circle_slope])
+	for tree_point_value in game.get("forest_tree_points") as Array:
+		var tree_point: Vector2 = tree_point_value
+		if float(sampler.call("slope_at", tree_point.x, tree_point.y)) > 0.56:
+			failures.append("forest tree was placed on an excessive terrain slope")
+			break
+	for plant_point_value in game.get("river_plant_points") as Array:
+		var plant_point: Vector2 = plant_point_value
+		var plant_side: float = signf(plant_point.x - float(game.call("_river_center", plant_point.y)))
+		var plant_bank_distance: float = float(game.call("_river_bank_distance_at", plant_point.y, plant_side))
+		var plant_river_distance: float = absf(plant_point.x - float(game.call("_river_center", plant_point.y)))
+		if plant_river_distance < plant_bank_distance + 0.55 or plant_river_distance > plant_bank_distance + 3.0:
+			failures.append("riverbank resource plant is not placed in its moisture shelf")
+			break
+	var plant_points_for_spacing: Array = game.get("river_plant_points") as Array
+	for i in range(plant_points_for_spacing.size()):
+		for j in range(i + 1, plant_points_for_spacing.size()):
+			if plant_points_for_spacing[i].distance_to(plant_points_for_spacing[j]) < 2.09:
+				failures.append("riverbank resource plants violate their minimum spacing")
+				break
+
+	var moss_patches: MultiMeshInstance3D = game.get_node("World/ForestMossPatches") as MultiMeshInstance3D
+	if moss_patches == null or moss_patches.multimesh.instance_count < 140:
+		failures.append("forest floor moss detail layer is missing")
+	else:
+		var moss_points: Array = moss_patches.get_meta("placement_points", []) as Array
+		for moss_point_value in moss_points:
+			var moss_point: Vector2 = moss_point_value
+			if float(sampler.call("moisture_at", moss_point.x, moss_point.y)) < 0.36:
+				failures.append("moss patch escaped its damp forest-floor habitat")
+				break
+	var pebble_points_for_spacing: Array = (game.get_node("World/RiverbankPebbles") as MultiMeshInstance3D).get_meta("placement_points", []) as Array
+	for i in range(pebble_points_for_spacing.size()):
+		for j in range(i + 1, pebble_points_for_spacing.size()):
+			if pebble_points_for_spacing[i].distance_to(pebble_points_for_spacing[j]) < 0.61:
+				failures.append("riverbank pebbles overlap instead of forming separated shore clusters")
+				break
+	var reed_points_for_spacing: Array = (game.get_node("World/RiverbankReeds") as MultiMeshInstance3D).get_meta("placement_points", []) as Array
+	for i in range(reed_points_for_spacing.size()):
+		for j in range(i + 1, reed_points_for_spacing.size()):
+			if reed_points_for_spacing[i].distance_to(reed_points_for_spacing[j]) < 0.81:
+				failures.append("riverbank reeds violate their minimum spacing")
+				break
+	if game.get_node_or_null("World/FallenForestLogs") == null or game.get_node_or_null("World/RiverbankReeds") == null:
+		failures.append("fallen logs or river reeds are missing")
+	game.call("_spawn_gather_feedback", Vector3(0.0, 0.0, 0.0), "wood")
+	if game.get_tree().get_nodes_in_group("transient_feedback").size() != 1:
+		failures.append("gather feedback particles did not spawn")
+	game.call("_trigger_camera_feedback", 0.05)
+	if float(game.get("camera_feedback_strength")) < 0.049:
+		failures.append("camera feedback impulse did not register")
+	if game.get_node_or_null("HUDLayer/MobileHUD") == null:
+		failures.append("mobile HUD is missing from its CanvasLayer")
+	if game.get_node_or_null("World/Player/CameraPivot/CameraArm/ThirdPersonCamera") == null:
+		failures.append("third-person camera is missing")
+	if game.has_method("_add_item"):
+		game.call("_add_item", "wood", 3)
+		game.call("_add_item", "stone", 2)
+		game.call("_craft_axe")
+		if int(game.get("inventory").get("axe", 0)) != 1:
+			failures.append("stone axe crafting failed")
+		game.call("_add_item", "berries", 1)
+		game.set("hunger", 40.0)
+		game.call("_eat_berries")
+		if float(game.get("hunger")) <= 40.0:
+			failures.append("berry eating did not restore hunger")
+		var player: Node3D = game.get_node("World/Player") as Node3D
+		# Test the curved river away from its origin: fixed-X checks incorrectly
+		# reject reachable banks where the channel has meandered east.
+		var curved_river_z: float = 42.0
+		var curved_river_x: float = float(game.call("_river_center", curved_river_z))
+		player.global_position = Vector3(curved_river_x + 4.8, 2.0, curved_river_z)
+		if not bool(game.call("_is_near_water")):
+			failures.append("meandering river bank was not recognized as drinkable")
+		player.global_position = Vector3(curved_river_x + 6.0, 2.0, curved_river_z)
+		if bool(game.call("_is_near_water")):
+			failures.append("river drinking range extends too far onto the bank")
+		player.global_position = Vector3(curved_river_x + 4.8, 2.0, curved_river_z)
+		game.set("thirst", 25.0)
+		game.call("_drink_water")
+		if float(game.get("thirst")) <= 25.0:
+			failures.append("river drinking did not restore thirst at the curved bank")
+		# Restore the original build-test location; the station recipes below
+		# intentionally validate placement from the starter clearing.
+		player.global_position = Vector3(20.0, 2.0, 0.0)
+		game.call("_add_item", "wood", 12)
+		game.call("_add_item", "fiber", 8)
+		game.call("_build_shelter")
+		if game.get("shelter_positions").size() != 1:
+			failures.append("field shelter construction failed")
+		game.call("_add_item", "wood", 8)
+		game.call("_add_item", "stone", 5)
+		game.call("_build_workbench")
+		if game.get("workbench_positions").size() != 1:
+			failures.append("workbench construction failed")
+		game.call("_add_item", "wood", 4)
+		game.call("_add_item", "stone", 4)
+		game.call("_craft_pickaxe")
+		if int(game.get("inventory").get("pickaxe", 0)) != 1:
+			failures.append("workbench-gated pickaxe recipe failed")
+		game.call("_add_item", "wood", 2)
+		game.call("_add_item", "fiber", 2)
+		game.call("_craft_torch")
+		if int(game.get("inventory").get("torch", 0)) != 1:
+			failures.append("field torch recipe failed")
+		game.call("_add_item", "wood", 4)
+		game.call("_add_item", "stone", 2)
+		game.call("_build_campfire")
+		if game.get("campfire_positions").size() != 1:
+			failures.append("campfire construction failed")
+		game.call("_set_torch_enabled", true)
+		if not bool(game.get("torch_light").visible):
+			failures.append("torch light did not equip")
+		var resource_map: Dictionary = game.get("resource_nodes")
+		var resource_keys: Array = resource_map.keys()
+		if not resource_keys.is_empty():
+			var resource_id: String = str(resource_keys[0])
+			var resource_node: Node3D = resource_map[resource_id] as Node3D
+			var resource_kind: String = str(resource_node.get_meta("resource_type"))
+			var resource_amount: int = int(resource_node.get_meta("resource_amount"))
+			var resource_position: Vector3 = resource_node.position
+			resource_node.queue_free()
+			resource_map.erase(resource_id)
+			game.get("harvested_ids").append(resource_id)
+			game.get("regrowth_data")[resource_id] = {
+				"type": resource_kind,
+				"position": [resource_position.x, resource_position.y, resource_position.z],
+				"amount": resource_amount,
+				"remaining": 0.01
+			}
+			game.get("regrowth_timers")[resource_id] = 0.01
+			game.call("_update_resource_regrowth", 0.1)
+			if not resource_map.has(resource_id):
+				failures.append("resource regrowth did not restore a harvested node")
+	else:
+		failures.append("inventory API missing")
+	game.set("world_day", 12)
+	game.call("_save_game")
+	if not FileAccess.file_exists("user://luo_craft_save.json"):
+		failures.append("save file was not written")
+	# Delete placed objects and reconstruct them from the saved data.
+	for child in game.get_node("World").get_children():
+		if child.name in ["FieldShelter", "FieldWorkbench", "Campfire"]:
+			child.queue_free()
+	game.get("shelter_positions").clear()
+	game.get("shelter_facings").clear()
+	game.get("workbench_positions").clear()
+	game.get("workbench_facings").clear()
+	game.get("campfire_positions").clear()
+	await process_frame
+	game.call("_load_game")
+	if game.get("shelter_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_shelter").size() != 1:
+		failures.append("saved field shelter did not restore")
+	if game.get("workbench_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_workbench").size() != 1:
+		failures.append("saved workbench did not restore")
+	if game.get("campfire_positions").size() != 1 or game.get_tree().get_nodes_in_group("placed_campfire").size() != 1:
+		failures.append("saved campfire did not restore")
+	var save_data: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://luo_craft_save.json"))
+	if not save_data is Dictionary or int(save_data.get("version", 0)) != 8:
+		failures.append("version 8 save data was not written")
+	if int(game.get("world_day")) != 12:
+		failures.append("world day did not survive save and reload")
+	if int(save_data.get("world_generation_version", 0)) != 7:
+		failures.append("world generation version was not written")
+	if not save_data.has("equipment") or not save_data.has("mana"):
+		failures.append("RPG equipment and mana were not persisted")
+	var test_inventory: Dictionary = game.get("inventory")
+	test_inventory["iron_sword"] = 1
+	game.call("_equip_item", "iron_sword")
+	if int(game.get("character_attributes").get("strength", 0)) != 14:
+		failures.append("equipped weapon did not apply its strength modifier")
+	game.call("_unequip_slot", "weapon")
+	if int(game.get("character_attributes").get("strength", 0)) != 10:
+		failures.append("unequipping weapon did not restore base strength")
+	if failures.is_empty():
+		print("LUO_CRAFT_SMOKE_OK")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error(failure)
+		quit(1)
+
+
+
+func _run_terrain_seed_sweep(failures: Array[String]) -> void:
+	var unique_signatures: Dictionary = {}
+	var seed_failure_count: int = 0
+	var sample_points: Array[Vector2] = [
+		Vector2(0.0, 0.0), Vector2(48.0, -49.0), Vector2(-43.0, 34.0),
+		Vector2(78.0, 72.0), Vector2(-72.0, -64.0), Vector2(20.0, 42.0),
+		Vector2(-38.0, -12.0), Vector2(61.0, 24.0), Vector2(-12.0, 73.0)
+	]
+	for seed_index in range(200):
+		var seed_value: int = seed_index + 1
+		var candidate: RefCounted = TerrainSampler.new()
+		candidate.call("configure_from_seed", seed_value, 92.0)
+		var signature: String = ""
+		var seed_failed: bool = false
+		for point in sample_points:
+			var elevation: float = float(candidate.call("height_at", point.x, point.y))
+			if is_nan(elevation) or is_inf(elevation):
+				seed_failed = true
+				break
+			signature += "%d|" % roundi(elevation * 1000.0)
+			var normal: Vector3 = candidate.call("surface_normal", point.x, point.y)
+			if normal.y <= 0.0 or is_nan(normal.length()) or is_inf(normal.length()):
+				seed_failed = true
+				break
+		var spawn_slope: float = float(candidate.call("slope_at", 0.0, 0.0))
+		var shrine_slope: float = float(candidate.call("slope_at", 48.0, -49.0))
+		var circle_slope: float = float(candidate.call("slope_at", -43.0, 34.0))
+		if spawn_slope > 0.03 or shrine_slope > 0.03 or circle_slope > 0.03:
+			seed_failed = true
+		var river_x: float = float(candidate.call("river_center", 0.0))
+		var channel_height: float = float(candidate.call("height_at", river_x, 0.0))
+		var bank_height: float = float(candidate.call("height_at", river_x + 5.5, 0.0))
+		if bank_height < channel_height + 0.25:
+			seed_failed = true
+		if seed_index % 25 == 0:
+			var replay: RefCounted = TerrainSampler.new()
+			replay.call("configure_from_seed", seed_value, 92.0)
+			var replay_height: float = float(replay.call("height_at", 17.25, -31.5))
+			var original_height: float = float(candidate.call("height_at", 17.25, -31.5))
+			if absf(replay_height - original_height) > 0.000001:
+				seed_failed = true
+		if seed_failed:
+			seed_failure_count += 1
+		else:
+			unique_signatures[signature] = true
+	if seed_failure_count > 0:
+		failures.append("terrain seed sweep found %d invalid seeds out of 200" % seed_failure_count)
+	if unique_signatures.size() < 190:
+		failures.append("terrain seed sweep produced too few distinct maps: %d/200" % unique_signatures.size())
+	print("TERRAIN_SEED_SWEEP seeds=200 unique=%d failures=%d" % [unique_signatures.size(), seed_failure_count])
