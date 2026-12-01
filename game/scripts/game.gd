@@ -7,6 +7,7 @@ const DAY_LENGTH_SECONDS: float = 360.0
 const SaveSystem = preload("res://scripts/systems/save_system.gd")
 const CharacterScreen = preload("res://scripts/ui/character_screen.gd")
 const TerrainSampler = preload("res://scripts/world/terrain_sampler.gd")
+const Duskfang = preload("res://scripts/actors/duskfang.gd")
 const CRAFTING_RECIPES: Dictionary = {
 	"stone_axe": preload("res://data/recipes/stone_axe.tres"),
 	"stone_pickaxe": preload("res://data/recipes/stone_pickaxe.tres"),
@@ -107,6 +108,7 @@ var resource_nodes: Dictionary = {}
 var regrowth_data: Dictionary = {}
 var regrowth_timers: Dictionary = {}
 var wildlife_agents: Array[Dictionary] = []
+var hostile_agents: Array[CharacterBody3D] = []
 var tree_crowns: Array[Node3D] = []
 var wildflower_material: ShaderMaterial
 var anime_mote_instances: MultiMeshInstance3D
@@ -204,6 +206,7 @@ func _ready() -> void:
 	_create_hud()
 	_load_game()
 	_recalculate_character_stats()
+	_spawn_duskfangs()
 	_update_inventory_text()
 	_set_message("Mosslight Valley — gather, craft, and make this place yours.", 5.0)
 	print("AETHERWILD_GAMEPLAY_READY renderer=%s driver=%s" % [
@@ -2956,6 +2959,9 @@ func _interact() -> void:
 		else:
 			_set_message("Nothing to gather here.", 1.8)
 		return
+	if target is Node3D and target.has_meta("enemy_id"):
+		_attack_enemy(target as Node3D)
+		return
 	var node: Node3D = target as Node3D
 	var world_id: String = str(node.get_meta("world_id", ""))
 	var resource_type: String = str(node.get_meta("resource_type", ""))
@@ -2985,6 +2991,59 @@ func _interact() -> void:
 	resource_nodes.erase(world_id)
 	node.queue_free()
 	_set_message("+%d %s  •  gathered" % [amount, label], 2.0)
+	_update_inventory_text()
+
+
+func _spawn_duskfangs() -> void:
+	var spawn_points: Array[Vector2] = [Vector2(-34.0, -43.0), Vector2(46.0, 39.0), Vector2(48.0, -48.0)]
+	for i in range(spawn_points.size()):
+		var point: Vector2 = spawn_points[i]
+		var enemy: CharacterBody3D = Duskfang.new() as CharacterBody3D
+		enemy.name = "Duskfang_%02d" % (i + 1)
+		enemy.position = Vector3(point.x, _height_at(point.x, point.y) + 0.05, point.y)
+		enemy.call("configure", player, self, Callable(self, "_height_at"), "duskfang_%02d" % (i + 1))
+		enemy.add_to_group("hostile")
+		enemy.tree_entered.connect(func() -> void: pass, CONNECT_ONE_SHOT)
+		enemy.connect("defeated", _on_duskfang_defeated)
+		world_root.add_child(enemy)
+		hostile_agents.append(enemy)
+
+
+func _attack_enemy(enemy: Node3D) -> void:
+	if not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
+		return
+	var strength: float = float(character_attributes.get("strength", 10))
+	var damage: float = 9.0 + maxf(0.0, strength - 10.0) * 1.35
+	var weapon_id: String = str(equipment.get("weapon", ""))
+	if weapon_id != "":
+		damage += 17.0
+	var hit: bool = bool(enemy.call("take_damage", damage, player))
+	if hit:
+		_trigger_camera_feedback(0.075)
+		_set_message("SWORD STRIKE  •  %d DAMAGE" % int(round(damage)), 1.5)
+	else:
+		_set_message("The creature is already down.", 1.2)
+
+
+func receive_enemy_damage(damage: float, source: Node3D) -> void:
+	if health <= 0.0:
+		return
+	var defense: float = maxf(0.0, float(character_attributes.get("vitality", 10)) * 1.5)
+	if str(equipment.get("shield", "")) != "":
+		defense += 12.0
+	var final_damage: float = maxf(1.0, damage * 100.0 / (100.0 + defense))
+	health = maxf(0.0, health - final_damage)
+	_trigger_camera_feedback(0.085)
+	_set_message("DUSKFANG HIT  •  -%d HP" % int(round(final_damage)), 1.8)
+
+
+func _on_duskfang_defeated(enemy_id: String) -> void:
+	for enemy in hostile_agents.duplicate():
+		if not is_instance_valid(enemy) or str(enemy.get_meta("enemy_id", "")) == enemy_id:
+			hostile_agents.erase(enemy)
+	_add_item("fiber", 2)
+	_add_item("berries", 1)
+	_set_message("DUSKFANG DEFEATED  •  +2 FIBER  +1 BERRY", 3.0)
 	_update_inventory_text()
 
 
@@ -3417,7 +3476,10 @@ func _update_target_hint() -> void:
 	var action_text: String = "ACTION"
 	if interaction_ray.is_colliding():
 		var target: Object = interaction_ray.get_collider()
-		if target is Node and target.has_meta("resource_type"):
+		if target is Node and target.has_meta("enemy_id"):
+			action_text = "STRIKE"
+			target_label.text = "%s  •  HOSTILE  •  TAP STRIKE" % str(target.get_meta("enemy_id")).replace("_", " ").to_upper()
+		elif target is Node and target.has_meta("resource_type"):
 			action_text = "GATHER"
 			target_label.text = "IN REACH  •  %s  •  TAP GATHER" % str(target.get_meta("resource_type")).to_upper()
 		elif _is_near_water():
