@@ -52,6 +52,29 @@ func _run() -> void:
 		var repeated: Dictionary = tower.call("complete_floor", 1, 2, [1])
 		if int(repeated.get("highest_unlocked", 0)) != 2 or repeated.get("newly_cleared", false):
 			failures.append("replaying a cleared tower floor duplicated its progression reward")
+	var stage_generator_script: Script = load("res://scripts/world/tower_stage_generator.gd") as Script
+	if stage_generator_script == null:
+		failures.append("tower miniature-world generator is missing")
+	else:
+		var stage_generator: RefCounted = stage_generator_script.new()
+		var invalid_stage_layouts: int = 0
+		var distinct_stage_layouts: Dictionary = {}
+		for seed_index in range(200):
+			var stage_floor: int = (seed_index % 100) + 1
+			var stage_seed: int = seed_index * 7919 + 2026
+			var stage_layout: Dictionary = stage_generator.call("generate_stage", stage_floor, stage_seed)
+			if stage_layout.is_empty() or not bool(stage_generator.call("is_layout_connected", stage_layout)):
+				invalid_stage_layouts += 1
+				continue
+			if not stage_layout.get("walkable", []).has(stage_layout.get("start")) or not stage_layout.get("walkable", []).has(stage_layout.get("exit")):
+				invalid_stage_layouts += 1
+			var signature: String = str(stage_layout.get("path", []))
+			distinct_stage_layouts[signature] = true
+		if invalid_stage_layouts > 0:
+			failures.append("tower generator produced %d invalid layouts out of 200" % invalid_stage_layouts)
+		if distinct_stage_layouts.size() < 150:
+			failures.append("tower generator produced too few distinct deterministic layouts: %d/200" % distinct_stage_layouts.size())
+		print("TOWER_STAGE_SWEEP seeds=200 unique=%d failures=%d" % [distinct_stage_layouts.size(), invalid_stage_layouts])
 	_run_terrain_seed_sweep(failures)
 	# A syntactically valid but structurally corrupt primary save must not mask
 	# a valid rotating backup. This protects players after interrupted writes.
