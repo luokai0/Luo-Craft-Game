@@ -26,6 +26,7 @@ var gate_interaction: StaticBody3D
 var stage_root: Node3D
 var guardian: CharacterBody3D
 var guardian_defeated: bool = false
+var floor_claimed: bool = false
 var objective_interaction: StaticBody3D
 var stage_theme: Dictionary = {}
 var sky_material: ShaderMaterial
@@ -129,6 +130,14 @@ func handle_interaction(target: Node3D) -> bool:
 	if target.has_meta("tower_return"):
 		return_to_valley()
 		return true
+	if target.has_meta("tower_next_floor"):
+		if not floor_claimed:
+			_show_message("THE EXIT SIGIL IS SEALED  •  CLAIM THE FLOOR SIGIL FIRST.", 2.5)
+		elif active_floor >= 100:
+			_show_message("THE CELESTIAL THRONE IS CONQUERED  •  THE TOWER REMEMBERS YOU.", 4.0)
+		else:
+			enter_floor(active_floor + 1)
+		return true
 	if target.has_meta("tower_objective"):
 		if not guardian_defeated:
 			_show_message("THE FLOOR GUARDIAN STILL STANDS  •  defeat it first.", 2.5)
@@ -144,13 +153,13 @@ func enter_floor(floor: int) -> bool:
 		return false
 	if not is_inside:
 		valley_return_position = hero.global_position
-	elif is_instance_valid(stage_root):
-		stage_root.queue_free()
-		stage_root = null
+	else:
+		_clear_active_stage()
 	active_floor = floor
 	selected_floor = floor
 	is_inside = true
 	guardian_defeated = false
+	floor_claimed = false
 	_build_stage_world(floor)
 	var start_cell: Vector2i = stage_root.get_meta("stage_start")
 	var spawn_position: Vector3 = _cell_position(start_cell)
@@ -168,14 +177,7 @@ func enter_floor(floor: int) -> bool:
 func return_to_valley() -> void:
 	if not is_inside:
 		return
-	if is_instance_valid(guardian):
-		var enemies: Array = controller.get("hostile_agents")
-		enemies.erase(guardian)
-		guardian.queue_free()
-		guardian = null
-	if is_instance_valid(stage_root):
-		stage_root.queue_free()
-		stage_root = null
+	_clear_active_stage()
 	_restore_valley_atmosphere()
 	is_inside = false
 	hero.global_position = valley_return_position
@@ -387,13 +389,19 @@ func _build_stage_world(floor: int) -> void:
 	_add_stage_wall(stage_root, "SouthBoundary", Vector3(0.0, 2.1, 22.5), Vector3(48.0, 4.2, 1.0), rock)
 	_add_stage_wall(stage_root, "EastBoundary", Vector3(22.5, 2.1, 0.0), Vector3(1.0, 4.2, 48.0), rock)
 	_add_stage_wall(stage_root, "WestBoundary", Vector3(-22.5, 2.1, 0.0), Vector3(1.0, 4.2, 48.0), rock)
+	var path: Array = layout.get("path", [])
 	var start_cell: Vector2i = layout.get("start", Vector2i(5, 10))
-	var return_position: Vector3 = _cell_position(start_cell) + Vector3(-2.8, 0.0, 2.5)
-	_create_stage_portal("StageReturnPortal", return_position, "tower_return", glow, stone_light)
+	var return_cell: Vector2i = path[1] if path.size() > 1 else start_cell
+	_create_stage_portal("StageReturnPortal", _cell_position(return_cell), "tower_return", glow, stone_light)
 	var objective_cell: Vector2i = layout.get("objective", Vector2i(5, 4))
 	var objective_position: Vector3 = _cell_position(objective_cell)
 	_create_objective_altar(objective_position, glow, gold)
-	_spawn_stage_guardian(objective_position + Vector3(0.0, 0.18, 2.6), floor, bool(stage_theme.get("boss_floor", false)))
+	var objective_index: int = path.find(objective_cell)
+	var guardian_cell: Vector2i = path[maxi(0, objective_index - 1)] if objective_index >= 0 and not path.is_empty() else objective_cell
+	_spawn_stage_guardian(_cell_position(guardian_cell) + Vector3(0.0, 0.18, 0.0), floor, bool(stage_theme.get("boss_floor", false)))
+	if floor < 100:
+		var exit_cell: Vector2i = layout.get("exit", Vector2i(5, 0))
+		_create_stage_portal("StageNextFloorPortal", _cell_position(exit_cell), "tower_next_floor", glow, stone_light)
 
 
 func _spawn_stage_guardian(spawn_position: Vector3, floor: int, is_boss: bool) -> void:
@@ -433,6 +441,7 @@ func _complete_active_floor() -> void:
 	var result: Dictionary = progression.call("complete_floor", active_floor, highest_unlocked, cleared_floors)
 	if not bool(result.get("valid", false)):
 		return
+	floor_claimed = true
 	highest_unlocked = int(result.get("highest_unlocked", highest_unlocked))
 	selected_floor = highest_unlocked
 	cleared_floors.clear()
@@ -446,6 +455,17 @@ func _complete_active_floor() -> void:
 		_show_message("FLOOR %03d REPLAY COMPLETE  •  progression preserved." % active_floor, 3.0)
 	controller.call("_update_inventory_text")
 	controller.call("_save_game")
+
+
+func _clear_active_stage() -> void:
+	if is_instance_valid(guardian):
+		var enemies: Array = controller.get("hostile_agents")
+		enemies.erase(guardian)
+		guardian.queue_free()
+	guardian = null
+	if is_instance_valid(stage_root):
+		stage_root.queue_free()
+	stage_root = null
 
 
 func _create_objective_altar(position_in_stage: Vector3, glow: StandardMaterial3D, gold: StandardMaterial3D) -> void:
