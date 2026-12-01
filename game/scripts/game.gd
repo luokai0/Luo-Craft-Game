@@ -3065,6 +3065,8 @@ func _attack_enemy(enemy: Node3D) -> void:
 	var hit: bool = bool(enemy.call("take_damage", damage, player))
 	if hit:
 		_trigger_camera_feedback(0.045 + float(combo_index) * 0.018)
+		if enemy.has_method("apply_hit_reaction"):
+			enemy.call("apply_hit_reaction", player.global_position, combo_index)
 		_set_message("COMBO %d  •  %d DAMAGE" % [combo_index, int(round(damage))], 1.5)
 	else:
 		_set_message("The creature is already down.", 1.2)
