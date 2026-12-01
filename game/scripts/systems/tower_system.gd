@@ -240,6 +240,8 @@ func _build_stage_world(floor: int) -> void:
 	var dark: Color = palette[2] if palette.size() > 2 else Color(0.1, 0.2, 0.2)
 	var accent: Color = stage_theme.get("accent", Color(0.2, 0.9, 1.0))
 	var rock: StandardMaterial3D = _material(dark, 0.92)
+	var stone_light: StandardMaterial3D = _material(secondary, 0.82)
+	var gold: StandardMaterial3D = _material(Color(0.92, 0.68, 0.30), 0.42)
 	var tile_materials: Array[StandardMaterial3D] = [
 		_material(primary, 0.9), _material(secondary, 0.88),
 		_material(primary.lerp(secondary, 0.42), 0.86)
