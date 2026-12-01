@@ -39,6 +39,21 @@ var original_sun_color: Color = Color(1.0, 0.93, 0.82)
 var original_sun_energy: float = 1.28
 
 
+func _physics_process(_delta: float) -> void:
+	_recover_from_stage_fall()
+
+
+func _recover_from_stage_fall() -> void:
+	if not is_inside or not is_instance_valid(hero) or not is_instance_valid(stage_root):
+		return
+	if hero.global_position.y >= STAGE_HEIGHT - 18.0:
+		return
+	var start_cell: Vector2i = stage_root.get_meta("stage_start", Vector2i(5, 10))
+	hero.global_position = stage_root.global_position + _cell_position(start_cell) + Vector3(0.0, 0.22, 0.0)
+	hero.velocity = Vector3.ZERO
+	_show_message("THE VOID REJECTS YOU  •  RETURNED TO THE ISLAND GATE.", 2.4)
+
+
 func configure(game_controller: Node, world: Node3D, player: CharacterBody3D, terrain_height: Callable) -> void:
 	controller = game_controller
 	valley_root = world
@@ -294,23 +309,26 @@ func _build_stage_world(floor: int) -> void:
 	island_mesh.height = 6.0
 	island_mesh.radial_segments = 24
 	_add_mesh(stage_root, "FloatingWorldFoundation", island_mesh, rock, Vector3(0.0, -3.0, 0.0))
-	var island_body: StaticBody3D = StaticBody3D.new()
-	island_body.name = "StageGroundCollision"
-	island_body.position = Vector3(0.0, -3.0, 0.0)
-	island_body.collision_layer = 1
-	island_body.collision_mask = 1
-	var island_shape: CollisionShape3D = CollisionShape3D.new()
-	var cylinder_shape: CylinderShape3D = CylinderShape3D.new()
-	cylinder_shape.radius = 27.0
-	cylinder_shape.height = 6.0
-	island_shape.shape = cylinder_shape
-	island_body.add_child(island_shape)
-	stage_root.add_child(island_body)
+	var platform_collision_root: Node3D = Node3D.new()
+	platform_collision_root.name = "StageGroundCollision"
+	stage_root.add_child(platform_collision_root)
 	var walkable: Array = layout.get("walkable", [])
 	for index in range(walkable.size()):
 		var cell: Vector2i = walkable[index]
+		var tile_position: Vector3 = _cell_position(cell) + Vector3(0.0, 0.10, 0.0)
 		var tile_mesh: BoxMesh = _box_mesh(Vector3(3.72, 0.18, 3.72))
-		_add_mesh(stage_root, "PathTile_%03d" % index, tile_mesh, tile_materials[index % tile_materials.size()], _cell_position(cell) + Vector3(0.0, 0.10, 0.0))
+		_add_mesh(stage_root, "PathTile_%03d" % index, tile_mesh, tile_materials[index % tile_materials.size()], tile_position)
+		var tile_body: StaticBody3D = StaticBody3D.new()
+		tile_body.name = "PathPlatformCollision_%03d" % index
+		tile_body.position = tile_position
+		tile_body.collision_layer = 1
+		tile_body.collision_mask = 1
+		var tile_collision: CollisionShape3D = CollisionShape3D.new()
+		var tile_shape: BoxShape3D = BoxShape3D.new()
+		tile_shape.size = Vector3(3.72, 0.18, 3.72)
+		tile_collision.shape = tile_shape
+		tile_body.add_child(tile_collision)
+		platform_collision_root.add_child(tile_body)
 	var obstacles: Array = layout.get("obstacles", [])
 	var prop_index: int = 0
 	for obstacle_value in obstacles:
