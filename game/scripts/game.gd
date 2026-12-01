@@ -3614,7 +3614,18 @@ func _update_target_hint() -> void:
 	var action_text: String = "ACTION"
 	if interaction_ray.is_colliding():
 		var target: Object = interaction_ray.get_collider()
-		if target is Node and target.has_meta("enemy_id"):
+		if target is Node and target.has_meta("tower_gate"):
+			action_text = "ENTER"
+			var next_floor: int = int(tower_system.call("get_highest_unlocked")) if is_instance_valid(tower_system) else 1
+			target_label.text = "TOWER OF 100 WORLDS  •  FLOOR %03d UNSEALED  •  TAP ENTER" % next_floor
+		elif target is Node and target.has_meta("tower_return"):
+			action_text = "RETURN"
+			target_label.text = "RETURN TO MOSSLIGHT VALLEY  •  TOWER PROGRESS IS SAVED"
+		elif target is Node and target.has_meta("tower_objective"):
+			var guardian_down: bool = bool(tower_system.get("guardian_defeated")) if is_instance_valid(tower_system) else false
+			action_text = "CLAIM" if guardian_down else "SEALED"
+			target_label.text = "FLOOR SIGIL READY  •  CLAIM YOUR REWARD" if guardian_down else "FLOOR SIGIL SEALED  •  DEFEAT THE GUARDIAN"
+		elif target is Node and target.has_meta("enemy_id"):
 			action_text = "STRIKE"
 			target_label.text = "%s  •  HOSTILE  •  TAP STRIKE" % str(target.get_meta("enemy_id")).replace("_", " ").to_upper()
 		elif target is Node and target.has_meta("resource_type"):

@@ -27,6 +27,16 @@ var guardian: CharacterBody3D
 var guardian_defeated: bool = false
 var objective_interaction: StaticBody3D
 var stage_theme: Dictionary = {}
+var sky_material: ShaderMaterial
+var environment_resource: Environment
+var sun_light: DirectionalLight3D
+var original_sky_top: Color = Color(0.14, 0.43, 0.78)
+var original_sky_horizon: Color = Color(0.76, 0.88, 0.97)
+var original_sky_cloud: Color = Color(0.98, 0.97, 0.91)
+var original_fog_color: Color = Color(0.58, 0.75, 0.86)
+var original_fog_density: float = 0.00092
+var original_sun_color: Color = Color(1.0, 0.93, 0.82)
+var original_sun_energy: float = 1.28
 
 
 func configure(game_controller: Node, world: Node3D, player: CharacterBody3D, terrain_height: Callable) -> void:
@@ -34,6 +44,19 @@ func configure(game_controller: Node, world: Node3D, player: CharacterBody3D, te
 	valley_root = world
 	hero = player
 	height_provider = terrain_height
+	sky_material = controller.get("sky_material") as ShaderMaterial
+	environment_resource = controller.get("world_environment_resource") as Environment
+	sun_light = controller.get("sun") as DirectionalLight3D
+	if sky_material != null:
+		original_sky_top = sky_material.get_shader_parameter("top_color")
+		original_sky_horizon = sky_material.get_shader_parameter("horizon_color")
+		original_sky_cloud = sky_material.get_shader_parameter("cloud_color")
+	if environment_resource != null:
+		original_fog_color = environment_resource.fog_light_color
+		original_fog_density = environment_resource.fog_density
+	if sun_light != null:
+		original_sun_color = sun_light.light_color
+		original_sun_energy = sun_light.light_energy
 	_create_landmark()
 
 
@@ -96,7 +119,12 @@ func enter_floor(floor: int) -> bool:
 	var spawn_position: Vector3 = _cell_position(start_cell)
 	hero.global_position = stage_root.global_position + spawn_position + Vector3(0.0, 0.22, 0.0)
 	hero.velocity = Vector3.ZERO
-	_show_message("TOWER OF A HUNDRED WORLDS  •  FLOOR %03d" % floor, 3.0)
+	var region_name: String = str(stage_theme.get("name", "Unknown Realm"))
+	var boss_name: String = str(stage_theme.get("boss", "")) if bool(stage_theme.get("boss_floor", false)) else ""
+	var entry_message: String = "FLOOR %03d  •  %s" % [floor, region_name.to_upper()]
+	if boss_name != "":
+		entry_message += "  •  BOSS: " + boss_name.to_upper()
+	_show_message(entry_message, 3.5)
 	return true
 
 
@@ -111,6 +139,7 @@ func return_to_valley() -> void:
 	if is_instance_valid(stage_root):
 		stage_root.queue_free()
 		stage_root = null
+	_restore_valley_atmosphere()
 	is_inside = false
 	hero.global_position = valley_return_position
 	hero.velocity = Vector3.ZERO
@@ -150,6 +179,7 @@ func _create_landmark() -> void:
 	landmark.name = "TowerOfOneHundredWorlds"
 	var ground_height: float = float(height_provider.call(TOWER_LOCATION.x, TOWER_LOCATION.y))
 	landmark.position = Vector3(TOWER_LOCATION.x, ground_height, TOWER_LOCATION.y)
+	landmark.rotation.y = deg_to_rad(-135.0)
 	add_child(landmark)
 	var stone: StandardMaterial3D = _material(Color(0.19, 0.22, 0.31), 0.88)
 	var stone_light: StandardMaterial3D = _material(Color(0.34, 0.38, 0.49), 0.82)
@@ -174,6 +204,7 @@ func _create_landmark() -> void:
 	shaft.height = 23.0
 	shaft.radial_segments = 16
 	_add_mesh(landmark, "TowerShaft", shaft, stone_light, Vector3(0.0, 13.0, 0.0))
+	_add_tower_shaft_collision(landmark)
 	for band_index in range(4):
 		var band: CylinderMesh = CylinderMesh.new()
 		var radius: float = 5.0 - float(band_index) * 0.38
@@ -215,6 +246,15 @@ func _create_landmark() -> void:
 	inner_rune.rings = 6
 	_add_mesh(landmark, "TowerHeartCrystal", inner_rune, violet, Vector3(0.0, 34.2, 0.0), Vector3(0.7, 1.5, 0.7))
 	gate_interaction = _add_interaction_body(landmark, "TowerEntranceInteraction", Vector3(0.0, 2.6, -7.45), Vector3(4.8, 5.2, 1.1), "tower_gate", true)
+	var gate_light: OmniLight3D = OmniLight3D.new()
+	gate_light.name = "AetherGateLight"
+	gate_light.position = Vector3(0.0, 3.0, -8.0)
+	gate_light.light_color = Color(0.22, 0.72, 1.0)
+	gate_light.light_energy = 1.45
+	gate_light.omni_range = 18.0
+	gate_light.shadow_enabled = false
+	landmark.add_child(gate_light)
+	_create_tower_approach_path(ground_height, stone, gold)
 	for monolith_index in range(4):
 		var side: float = -1.0 if monolith_index % 2 == 0 else 1.0
 		var forward: float = 1.0 if monolith_index < 2 else -1.0
@@ -234,6 +274,7 @@ func _build_stage_world(floor: int) -> void:
 	var layout: Dictionary = stage_generator.call("generate_stage", floor, seed_value)
 	stage_root.set_meta("stage_start", layout.get("start", Vector2i(5, 10)))
 	stage_theme = progression.call("floor_theme", floor)
+	_apply_stage_atmosphere()
 	var palette: Array = stage_theme.get("palette", [])
 	var primary: Color = palette[0] if palette.size() > 0 else Color(0.2, 0.5, 0.4)
 	var secondary: Color = palette[1] if palette.size() > 1 else Color(0.6, 0.8, 0.6)
@@ -454,3 +495,61 @@ func _material(color: Color, roughness: float, emission_color: Color = Color.BLA
 		material.emission = emission_color
 		material.emission_energy_multiplier = emission_energy
 	return material
+
+
+func _add_tower_shaft_collision(parent: Node3D) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "TowerShaftCollision"
+	body.position = Vector3(0.0, 13.0, 0.0)
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: CylinderShape3D = CylinderShape3D.new()
+	shape.radius = 4.05
+	shape.height = 22.5
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
+
+
+func _create_tower_approach_path(ground_height: float, stone: StandardMaterial3D, gold: StandardMaterial3D) -> void:
+	for slab_index in range(7):
+		var local_z: float = -10.0 - float(slab_index) * 3.25
+		var global_point: Vector3 = landmark.to_global(Vector3(0.0, 0.0, local_z))
+		var local_y: float = float(height_provider.call(global_point.x, global_point.z)) - ground_height + 0.12
+		_add_mesh(landmark, "TowerApproachStone_%02d" % slab_index, _box_mesh(Vector3(3.15, 0.24, 3.35)), stone, Vector3(0.0, local_y, local_z))
+		if slab_index % 2 == 0:
+			_add_mesh(landmark, "TowerApproachGoldRune_%02d" % slab_index, _box_mesh(Vector3(0.10, 0.08, 2.2)), gold, Vector3(0.0, local_y + 0.16, local_z))
+
+
+func _apply_stage_atmosphere() -> void:
+	if stage_theme.is_empty():
+		return
+	var sky_color: Color = stage_theme.get("sky", Color(0.3, 0.4, 0.7))
+	var palette: Array = stage_theme.get("palette", [])
+	var horizon_color: Color = palette[1] if palette.size() > 1 else sky_color.lightened(0.25)
+	var cloud_color: Color = horizon_color.lerp(Color.WHITE, 0.22)
+	var accent: Color = stage_theme.get("accent", Color(0.3, 0.8, 1.0))
+	if sky_material != null:
+		sky_material.set_shader_parameter("top_color", sky_color.darkened(0.12))
+		sky_material.set_shader_parameter("horizon_color", horizon_color)
+		sky_material.set_shader_parameter("cloud_color", cloud_color)
+	if environment_resource != null:
+		environment_resource.fog_light_color = sky_color.lerp(accent, 0.14)
+		environment_resource.fog_density = 0.00112
+	if sun_light != null:
+		sun_light.light_color = sky_color.lerp(Color(1.0, 0.88, 0.72), 0.28)
+		sun_light.light_energy = 1.12
+
+
+func _restore_valley_atmosphere() -> void:
+	if sky_material != null:
+		sky_material.set_shader_parameter("top_color", original_sky_top)
+		sky_material.set_shader_parameter("horizon_color", original_sky_horizon)
+		sky_material.set_shader_parameter("cloud_color", original_sky_cloud)
+	if environment_resource != null:
+		environment_resource.fog_light_color = original_fog_color
+		environment_resource.fog_density = original_fog_density
+	if sun_light != null:
+		sun_light.light_color = original_sun_color
+		sun_light.light_energy = original_sun_energy

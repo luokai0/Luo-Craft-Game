@@ -988,6 +988,9 @@ func _run() -> void:
 		failures.append("version 9 save data was not written")
 	if int(game.get("world_day")) != 12:
 		failures.append("world day did not survive save and reload")
+	var persisted_tower: Node = game.get("tower_system") as Node
+	if persisted_tower == null or int(persisted_tower.call("get_highest_unlocked")) != 2 or not persisted_tower.call("get_cleared_floors").has(1):
+		failures.append("tower floor unlock and clear state did not survive save and reload")
 	if int(save_data.get("world_generation_version", 0)) != 8:
 		failures.append("world generation version was not written")
 	if not save_data.has("equipment") or not save_data.has("mana"):
