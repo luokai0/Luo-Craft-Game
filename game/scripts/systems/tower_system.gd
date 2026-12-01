@@ -16,6 +16,7 @@ var height_provider: Callable
 var progression: RefCounted = TowerProgressionScript.new()
 var stage_generator: RefCounted = TowerStageGeneratorScript.new()
 var highest_unlocked: int = 1
+var selected_floor: int = 1
 var cleared_floors: Array[int] = []
 var active_floor: int = 0
 var is_inside: bool = false
@@ -87,6 +88,19 @@ func get_highest_unlocked() -> int:
 	return highest_unlocked
 
 
+func get_selected_floor() -> int:
+	return selected_floor
+
+
+func cycle_floor_selection(direction: int) -> int:
+	if is_inside or highest_unlocked <= 1:
+		return selected_floor
+	selected_floor = posmod(selected_floor - 1 + direction, highest_unlocked) + 1
+	var theme: Dictionary = progression.call("floor_theme", selected_floor)
+	_show_message("TOWER SELECT  •  FLOOR %03d  •  %s" % [selected_floor, str(theme.get("name", "UNKNOWN REALM")).to_upper()], 2.4)
+	return selected_floor
+
+
 func get_cleared_floors() -> Array[int]:
 	return cleared_floors.duplicate()
 
@@ -102,8 +116,14 @@ func get_valley_return_position() -> Vector3:
 func handle_interaction(target: Node3D) -> bool:
 	if not is_instance_valid(target):
 		return false
+	if target.has_meta("tower_select_previous"):
+		cycle_floor_selection(-1)
+		return true
+	if target.has_meta("tower_select_next"):
+		cycle_floor_selection(1)
+		return true
 	if target.has_meta("tower_gate"):
-		enter_floor(highest_unlocked)
+		enter_floor(selected_floor)
 		return true
 	if target.has_meta("tower_return"):
 		return_to_valley()
@@ -127,6 +147,7 @@ func enter_floor(floor: int) -> bool:
 		stage_root.queue_free()
 		stage_root = null
 	active_floor = floor
+	selected_floor = floor
 	is_inside = true
 	guardian_defeated = false
 	_build_stage_world(floor)
@@ -166,6 +187,7 @@ func serialize_state() -> Dictionary:
 	var return_coords: Array[float] = [valley_return_position.x, valley_return_position.y, valley_return_position.z]
 	return {
 		"highest_unlocked": highest_unlocked,
+		"selected_floor": selected_floor,
 		"cleared_floors": cleared_floors.duplicate(),
 		"active_floor": active_floor,
 		"return_position": return_coords
@@ -182,6 +204,7 @@ func load_state(data: Dictionary) -> void:
 			if bool(progression.call("validate_floor", floor_value)) and not cleared_floors.has(floor_value):
 				cleared_floors.append(floor_value)
 	cleared_floors.sort()
+	selected_floor = clampi(int(data.get("selected_floor", highest_unlocked)), 1, highest_unlocked)
 	active_floor = clampi(int(data.get("active_floor", 0)), 0, 100)
 	var coords: Variant = data.get("return_position", [])
 	if coords is Array and coords.size() == 3:
@@ -261,6 +284,18 @@ func _create_landmark() -> void:
 	inner_rune.rings = 6
 	_add_mesh(landmark, "TowerHeartCrystal", inner_rune, violet, Vector3(0.0, 34.2, 0.0), Vector3(0.7, 1.5, 0.7))
 	gate_interaction = _add_interaction_body(landmark, "TowerEntranceInteraction", Vector3(0.0, 2.6, -7.45), Vector3(4.8, 5.2, 1.1), "tower_gate", true)
+	for side in [-1.0, 1.0]:
+		var selector_color: Color = Color(0.26, 0.82, 1.0) if side < 0.0 else Color(1.0, 0.72, 0.30)
+		var selector_material: StandardMaterial3D = _material(selector_color, 0.3, selector_color * 0.55, 1.25)
+		var selector_position: Vector3 = Vector3(side * 5.35, 1.8, -7.35)
+		_add_mesh(landmark, "FloorSelectorPillar_%s" % str(side), _box_mesh(Vector3(1.05, 3.6, 1.0)), stone, selector_position)
+		_add_mesh(landmark, "FloorSelectorRune_%s" % str(side), _box_mesh(Vector3(0.16, 2.3, 1.08)), selector_material, selector_position + Vector3(0.0, 0.0, -0.55))
+		var arrow_direction: float = -1.0 if side < 0.0 else 1.0
+		_add_mesh(landmark, "FloorSelectorArrowStem_%s" % str(side), _box_mesh(Vector3(0.14, 0.12, 0.78)), selector_material, selector_position + Vector3(0.0, 2.45, -0.62))
+		_add_mesh(landmark, "FloorSelectorArrowHeadA_%s" % str(side), _box_mesh(Vector3(0.13, 0.12, 0.46)), selector_material, selector_position + Vector3(-0.15 * arrow_direction, 2.45, -0.87), Vector3.ONE, Vector3(0.0, deg_to_rad(arrow_direction * 35.0), 0.0))
+		_add_mesh(landmark, "FloorSelectorArrowHeadB_%s" % str(side), _box_mesh(Vector3(0.13, 0.12, 0.46)), selector_material, selector_position + Vector3(0.15 * arrow_direction, 2.45, -0.87), Vector3.ONE, Vector3(0.0, deg_to_rad(-arrow_direction * 35.0), 0.0))
+		var selector_meta: String = "tower_select_previous" if side < 0.0 else "tower_select_next"
+		_add_interaction_body(landmark, "FloorSelectorInteraction_%s" % str(side), selector_position + Vector3(0.0, 1.0, -0.55), Vector3(1.7, 2.8, 1.2), selector_meta, true)
 	var gate_light: OmniLight3D = OmniLight3D.new()
 	gate_light.name = "AetherGateLight"
 	gate_light.position = Vector3(0.0, 3.0, -8.0)
@@ -398,6 +433,7 @@ func _complete_active_floor() -> void:
 	if not bool(result.get("valid", false)):
 		return
 	highest_unlocked = int(result.get("highest_unlocked", highest_unlocked))
+	selected_floor = highest_unlocked
 	cleared_floors.clear()
 	for value in result.get("cleared", []):
 		cleared_floors.append(int(value))

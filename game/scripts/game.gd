@@ -3614,10 +3614,16 @@ func _update_target_hint() -> void:
 	var action_text: String = "ACTION"
 	if interaction_ray.is_colliding():
 		var target: Object = interaction_ray.get_collider()
-		if target is Node and target.has_meta("tower_gate"):
+		if target is Node and target.has_meta("tower_select_previous"):
+			action_text = "PREV"
+			target_label.text = "PREVIOUS FLOOR  •  REPLAY A CLEARED WORLD"
+		elif target is Node and target.has_meta("tower_select_next"):
+			action_text = "NEXT"
+			target_label.text = "NEXT FLOOR  •  CHOOSE AN UNLOCKED WORLD"
+		elif target is Node and target.has_meta("tower_gate"):
 			action_text = "ENTER"
-			var next_floor: int = int(tower_system.call("get_highest_unlocked")) if is_instance_valid(tower_system) else 1
-			target_label.text = "TOWER OF 100 WORLDS  •  FLOOR %03d UNSEALED  •  TAP ENTER" % next_floor
+			var selected_floor_value: int = int(tower_system.call("get_selected_floor")) if is_instance_valid(tower_system) else 1
+			target_label.text = "TOWER OF 100 WORLDS  •  FLOOR %03d SELECTED  •  TAP ENTER" % selected_floor_value
 		elif target is Node and target.has_meta("tower_return"):
 			action_text = "RETURN"
 			target_label.text = "RETURN TO MOSSLIGHT VALLEY  •  TOWER PROGRESS IS SAVED"
