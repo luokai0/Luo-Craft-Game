@@ -2988,14 +2988,14 @@ func _interact() -> void:
 			_set_message("Nothing in reach. Gather resources or find the river.", 2.0)
 		return
 	var target: Object = interaction_ray.get_collider()
+	if target is Node3D and target.has_meta("enemy_id"):
+		_attack_enemy(target as Node3D)
+		return
 	if not target is Node3D or not target.has_meta("resource_type"):
 		if _is_near_water():
 			_drink_water()
 		else:
 			_set_message("Nothing to gather here.", 1.8)
-		return
-	if target is Node3D and target.has_meta("enemy_id"):
-		_attack_enemy(target as Node3D)
 		return
 	var node: Node3D = target as Node3D
 	var world_id: String = str(node.get_meta("world_id", ""))
