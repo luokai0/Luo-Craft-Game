@@ -98,6 +98,7 @@ func cycle_floor_selection(direction: int) -> int:
 	selected_floor = posmod(selected_floor - 1 + direction, highest_unlocked) + 1
 	var theme: Dictionary = progression.call("floor_theme", selected_floor)
 	_show_message("TOWER SELECT  •  FLOOR %03d  •  %s" % [selected_floor, str(theme.get("name", "UNKNOWN REALM")).to_upper()], 2.4)
+	controller.call("_save_game")
 	return selected_floor
 
 

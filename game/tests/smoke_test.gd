@@ -142,6 +142,11 @@ func _run() -> void:
 				tower_system.call("handle_interaction", sigil)
 			if int(tower_system.call("get_highest_unlocked")) != 2 or not tower_system.call("get_cleared_floors").has(1):
 				failures.append("claiming the first tower sigil did not unlock floor 2")
+			tower_system.call("return_to_valley")
+			if bool(tower_system.call("is_inside_tower")):
+				failures.append("tower return portal did not exit the stage world")
+			if tower_player != null and tower_player.global_position.distance_to(valley_position_before_tower) > 0.05:
+				failures.append("tower return portal did not restore the exact valley position")
 			if not tower_system.has_method("cycle_floor_selection") or not tower_system.has_method("get_selected_floor"):
 				failures.append("tower is missing its replayable floor selection controls")
 			else:
@@ -151,11 +156,6 @@ func _run() -> void:
 				tower_system.call("cycle_floor_selection", 1)
 				if int(tower_system.call("get_selected_floor")) != 2:
 					failures.append("tower floor selector could not return to the newest unlocked floor")
-			tower_system.call("return_to_valley")
-			if bool(tower_system.call("is_inside_tower")):
-				failures.append("tower return portal did not exit the stage world")
-			if tower_player != null and tower_player.global_position.distance_to(valley_position_before_tower) > 0.05:
-				failures.append("tower return portal did not restore the exact valley position")
 	var field_journal: Label = game.get("quest_label") as Label
 	if field_journal == null or field_journal.name != "FieldQuestTracker":
 		failures.append("field journal quest tracker is missing")
